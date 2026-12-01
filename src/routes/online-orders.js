@@ -180,8 +180,10 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
     if (!storeCache || Date.now() - storeCache.at > 3600000) {
       const r = await woo.wc('settings/general').catch(() => ({ data: [] }));
       const get = id => (r.data || []).find(s => s.id === id)?.value || '';
-      storeCache = { at: Date.now(), data: { name: text(env.WC_SENDER_NAME, 120) || 'PROPLUS AUDIO', phone: text(env.WC_SENDER_PHONE, 40),
-        lines: [get('woocommerce_store_address'), get('woocommerce_store_address_2'), [get('woocommerce_store_city'), get('woocommerce_store_postcode')].filter(Boolean).join(' ')].filter(Boolean) } };
+      // Defaults follow the Delivery Note mockup; WC_SENDER_NAME in env switches to the WooCommerce store address.
+      const wooLines = [get('woocommerce_store_address'), get('woocommerce_store_address_2'), [get('woocommerce_store_city'), get('woocommerce_store_postcode')].filter(Boolean).join(' ')].filter(Boolean);
+      storeCache = { at: Date.now(), data: { name: text(env.WC_SENDER_NAME, 120) || 'บ.สหคุณอินเตอร์เทรด จำกัด', phone: text(env.WC_SENDER_PHONE, 40) || '02-328-2082',
+        lines: env.WC_SENDER_NAME ? wooLines : ['94 ถ.เฉลิมพระเกียรติ ร.9 ซอย 30', 'แขวงดอกไม้ เขตประเวศ กทม. 10250'] } };
     }
     res.json(storeCache.data);
   }));

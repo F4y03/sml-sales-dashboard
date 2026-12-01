@@ -524,10 +524,20 @@
       </section>`;
     const label = `
       <section class="page label">
-        <div class="box from"><small>ผู้ส่ง</small><b>${esc(storeInfo.name)}</b>${storeInfo.lines.map(l => `<span>${esc(l)}</span>`).join('')}${storeInfo.phone ? `<span>โทร ${esc(storeInfo.phone)}</span>` : ''}</div>
-        <div class="box toaddr"><small>ผู้รับ</small><b class="big">${esc(o.shipping.name)}</b>${o.shipping.lines.map(l => `<span>${esc(l)}</span>`).join('')}<b class="tel">โทร ${esc(o.shipping.phone || '-')}</b></div>
-        <div class="meta"><span>ออเดอร์ <b>#${esc(o.number)}</b></span><span>${esc(o.shippingMethods.map(m => m.title).join(', ') || '')}</span><span>${esc(count(o.itemCount))} ชิ้น</span></div>
-        ${/ปลายทาง|cod/i.test(o.paymentMethod) ? `<div class="cod">เก็บเงินปลายทาง ${esc(money(o.total))}</div>` : ''}
+        <div class="dn-head"><img src="${location.origin}/assets/pr-plus-logo.png" alt="PRO PLUS"><div class="dn-title"><b>ใบรายการจัดส่งสินค้า</b><b>Delivery Note</b></div></div>
+        <div class="dn-sec">
+          <h1>เลขที่คำสั่งซื้อ #${esc(o.number)}</h1>
+          <p class="dn-h">ข้อมูลผู้สั่งซื้อ (ผู้รับ)</p>
+          <p><b>${esc(o.shipping.name)}</b><br>เบอร์ติดต่อ : ${esc(o.shipping.phone || '-')}</p>
+          <p class="dn-h">ที่อยู่ผู้รับ</p>
+          <p>${o.shipping.lines.map(l => esc(l)).join('<br>')}</p>
+        </div>
+        <div class="dn-sec dn-items">
+          <div class="dn-row dn-h"><span>รายละเอียดสินค้า</span><span>จำนวน</span></div>
+          ${o.items.map(i => `<div class="dn-row"><span>${esc(i.name)}${i.options.map(op => `<br>${esc(op.name + ': ' + op.value)}`).join('')}${i.sku ? `<br>SKU ${esc(i.sku)}` : ''}</span><span class="n">${esc(count(i.quantity))}</span></div>`).join('')}
+          ${/ปลายทาง|cod/i.test(o.paymentMethod) ? `<div class="cod">เก็บเงินปลายทาง ${esc(money(o.total))}</div>` : ''}
+        </div>
+        <div class="dn-sec dn-from">ผู้จัดส่ง : ${esc(storeInfo.name)}${storeInfo.lines.map(l => `<br>${esc(l)}`).join('')}${storeInfo.phone ? `<br>${esc(storeInfo.phone)}` : ''}</div>
       </section>`;
     const pages = kind === 'packing' ? packing : kind === 'label' ? label : packing + label;
     win.document.open();
@@ -543,10 +553,14 @@
         .to { margin: 0 0 2mm; } table { width: 100%; border-collapse: collapse; }
         th, td { border-bottom: 1px solid #999; padding: 1.4mm 1mm; text-align: left; vertical-align: top; } th { font-size: 9pt; } .n { text-align: right; white-space: nowrap; width: 14mm; }
         tfoot td { font-weight: 700; border-bottom: 0; } .note { border: 1.5px solid #000; padding: 2mm; margin: 2mm 0; } .foot { margin: 2mm 0 0; font-size: 9pt; } .check { margin: 3mm 0 0; font-size: 9pt; }
-        .label { display: flex; flex-direction: column; gap: 2.5mm; }
-        .box { border: 1.5px solid #000; border-radius: 2mm; padding: 2.5mm; display: flex; flex-direction: column; gap: .6mm; }
-        .box small { font-size: 8.5pt; font-weight: 700; } .from { font-size: 9pt; } .toaddr { font-size: 12.5pt; flex: 1; } .big { font-size: 15pt; } .tel { margin-top: 1.5mm; font-size: 13pt; }
-        .meta { display: flex; justify-content: space-between; gap: 2mm; font-size: 9pt; border-top: 1px dashed #000; padding-top: 2mm; flex-wrap: wrap; }
+        .label { display: flex; flex-direction: column; font-family: "Kanit", "IBM Plex Sans Thai", "Leelawadee UI", Tahoma, sans-serif; font-size: 10pt; line-height: 1.35; }
+        .dn-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 3mm; padding-bottom: 2mm; border-bottom: 1.2mm solid #1a1a1a; }
+        .dn-head img { width: 24mm; height: auto; filter: grayscale(1) brightness(0); }
+        .dn-title { text-align: right; } .dn-title b { display: block; font-size: 13pt; line-height: 1.2; } .dn-title b + b { font-size: 12pt; }
+        .dn-sec { padding: 2.5mm 0; border-bottom: 1.2mm solid #1a1a1a; } .dn-sec p { margin: 0 0 2mm; } .dn-sec p:last-child { margin-bottom: 0; }
+        .dn-sec h1 { font-size: 14pt; margin: 0 0 2mm; } .dn-h { font-weight: 600; }
+        .dn-items { flex: 1; } .dn-row { display: flex; justify-content: space-between; gap: 3mm; margin-bottom: 2mm; } .dn-row .n { min-width: 10mm; text-align: center; }
+        .dn-from { border-bottom: 0; font-size: 9.5pt; }
         .cod { border: 2px solid #000; padding: 2mm; text-align: center; font-size: 13pt; font-weight: 700; }
         @media screen { body { background: #eee; } .page { background: #fff; margin: 8px auto; box-shadow: 0 1px 6px #0003; } }
       </style></head><body>${pages}</body></html>`);
