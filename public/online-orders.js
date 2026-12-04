@@ -317,10 +317,11 @@
     // ข้อมูลที่ลูกค้ากรอกตอนแจ้งโอน (Seed Confirm); falls back to the bank saved on the order.
     const given = (label, value) => line(label, value || 'ไม่ได้ระบุ', value ? '' : 'od-dim');
     const confs = o.confirmations || [];
+    const ev = el('div', 'oo-evidence'), info = el('div', 'oo-evidence-info');
     if (!confs.length) {
       const c = el('div', 'od-money oo-confirm');
       c.append(el('h4', 'oo-confirm-h', 'ข้อมูลที่ลูกค้าแจ้งโอน'), given('โอนจากธนาคาร', o.fromBank), given('ชื่อบัญชีผู้โอน', o.fromAccName), given('เลขบัญชีผู้โอน', o.fromAccNo));
-      box.append(c);
+      info.append(c);
     }
     for (const cf of confs) {
       const c = el('div', 'od-money oo-confirm');
@@ -331,20 +332,31 @@
         amtLine.dataset.match = String(diff === 0);
         c.append(amtLine);
       } else c.append(given('ยอดที่แจ้งโอน', ''));
-      c.append(given('โอนจากธนาคาร', o.fromBank || (/โอนจากธนาคาร:\s*([^)]*\)?)/.exec(cf.detail)?.[1] ?? '')));
+      const fromBank = o.fromBank || (/โอนจากธนาคาร:\s*([^)]*\)?)/.exec(cf.detail)?.[1] ?? '');
+      c.append(given('โอนจากธนาคาร', fromBank));
       c.append(given('ชื่อบัญชีผู้โอน', o.fromAccName), given('เลขบัญชีผู้โอน', o.fromAccNo));
       c.append(given('วันเวลาที่โอน', cf.transferDate), given('ชื่อผู้แจ้ง', cf.name), given('เบอร์ติดต่อ', cf.contact));
-      const toAcc = [cf.toBank, cf.toAccountName, cf.toAccountNo].filter(x => x && !/^x+$/i.test(x)).join(' · ');
-      c.append(given('โอนเข้าบัญชีร้าน', toAcc));
-      if (cf.remark) c.append(line('หมายเหตุจากลูกค้า', cf.remark));
-      if (cf.detail) c.append(el('p', 'od-note', cf.detail));
-      box.append(c);
+      // บัญชีร้าน: ซ่อนถ้าเป็นค่าเดียวกับบัญชีผู้โอนที่แสดงแล้ว (ข้อมูลซ้ำ)
+      const toParts = [cf.toBank, cf.toAccountName, cf.toAccountNo].filter(x => x && !/^x+$/i.test(x));
+      const shown = [fromBank, o.fromAccName, o.fromAccNo].filter(Boolean);
+      if (!toParts.length || !toParts.every(x => shown.includes(x))) c.append(given('โอนเข้าบัญชีร้าน', toParts.join(' · ')));
+      if (cf.remark && cf.remark !== cf.detail) c.append(line('หมายเหตุจากลูกค้า', cf.remark));
+      // ข้อความรายละเอียด: ตัดส่วนธนาคาร/เลขบัญชี/ชื่อบัญชีที่แสดงในบรรทัดด้านบนแล้ว เหลือเฉพาะข้อความอื่น (เช่น รายการสินค้า)
+      if (cf.detail) {
+        const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        let rest = cf.detail;
+        for (const [label, v] of [['โอนจากธนาคาร', fromBank], ['เลขบัญชี', o.fromAccNo], ['ชื่อบัญชี', o.fromAccName]])
+          if (v) rest = rest.replace(new RegExp(esc(label) + '\\s*:\\s*' + esc(v)), ' ');
+        rest = rest.replace(/\s+/g, ' ').trim();
+        if (rest) c.append(line('รายละเอียด', rest));
+      }
+      info.append(c);
     }
-    if (o.customerNote) { const cn = el('div', 'oo-customer-note'); cn.append(el('strong', '', '📝 ข้อความจากลูกค้า'), el('p', '', o.customerNote)); box.append(cn); }
     const slips = el('div', 'oo-slips');
     if (o.slips?.length) for (const u of o.slips) { const a = el('a'); a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer'; const img = el('img'); img.src = u; img.alt = 'สลิปการโอน'; img.loading = 'lazy'; img.referrerPolicy = 'no-referrer'; a.append(img); a.addEventListener('click', e => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); openSlip(u); }); slips.append(a); }
     else slips.append(el('p', 'od-note', 'เว็บไซต์ไม่ได้เก็บรูปสลิปไว้ในออเดอร์ — ตรวจยอดเงินเข้าจากแอปธนาคาร หรือดูสลิปในอีเมล "Admin Checking Payment" / แชท LINE'));
-    box.append(slips);
+    ev.append(info, slips); box.append(ev);
+    if (o.customerNote) { const cn = el('div', 'oo-customer-note'); cn.append(el('strong', '', '📝 ข้อความจากลูกค้า'), el('p', '', o.customerNote)); box.append(cn); }
     if (!canUpdate) { box.append(el('p', 'od-note', 'ต้องมีสิทธิ์ "ดู + อัปเดต" จึงยืนยันการชำระเงินได้')); return box; }
     const form = el('form', 'oo-form');
     const at = el('input', 'mp-input'); at.maxLength = 40; at.placeholder = 'เช่น 20/11 14:32 น.';
@@ -355,7 +367,8 @@
     const no = el('button', 'mp-btn mp-btn-sm', '✕ ไม่พบยอดเงิน'); no.type = 'button';
     const notifyWrap = el('label', 'oo-check'); const notify = el('input'); notify.type = 'checkbox'; notifyWrap.append(notify, document.createTextNode(' แจ้งลูกค้าว่ายังไม่พบยอด (ลูกค้าได้รับอีเมล)'));
     const msg = formStatus();
-    form.append(l1, l2, ok, no, notifyWrap, msg);
+    const acts = el('div', 'oo-pay-actions'); acts.append(ok, no);
+    form.append(l1, l2, acts, notifyWrap, msg);
     const send = async (action) => {
       if (action === 'reject' && !note.value.trim()) { msg.dataset.state = 'error'; msg.textContent = 'กรุณาระบุเหตุผลที่ไม่พบยอดเงินในช่องหมายเหตุ'; note.focus(); return; }
       const yes = await confirmChange(action === 'confirm'
