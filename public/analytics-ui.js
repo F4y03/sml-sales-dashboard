@@ -157,7 +157,7 @@
       name.textContent = it.name;
       name.title = it.name;
       value.className = "donut-amount";
-      value.textContent = compact(it.value, isQty) + (it.unit ? ` ${it.unit}` : "");
+      value.textContent = (isQty ? "" : "฿") + format.format(Math.round(Number(it.value) || 0)) + (it.unit ? ` ${it.unit}` : "");
       share.textContent = pct(it.value, total);
       li.append(dot, name, value, share);
       li.setAttribute(

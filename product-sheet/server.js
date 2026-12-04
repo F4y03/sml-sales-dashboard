@@ -588,12 +588,15 @@ function applyImageLinks(tab) {
       // removeAll: รูปเดิมใน Excel ผิดสินค้า และยังไม่มีรูปที่ถูก → ไม่ใส่รูปเลย
       else if (override?.removeAll) tab.getCell(row, imageColumn).value = "";
     }
+  // รูปที่เป็นไฟล์ .webp (data/webp-ids.json) ต่อท้าย #.webp แทน #.jpg
+  let webpIds = new Set();
+  try { webpIds = new Set(JSON.parse(readFileSync(new URL("./data/webp-ids.json", import.meta.url), "utf8"))); } catch {}
   if (imageColumn)
     for (let row = 2; row <= tab.rowCount; row++) {
       const cell = tab.getCell(row, imageColumn);
       const direct = cell.text.replace(
         /https:\/\/drive\.google\.com\/file\/d\/([\w-]+)\/view[^,\s]*/g,
-        "https://lh3.googleusercontent.com/d/$1#.jpg",
+        (_, id) => `https://lh3.googleusercontent.com/d/${id}#.${webpIds.has(id) ? "webp" : "jpg"}`,
       );
       if (direct !== cell.text) cell.value = direct;
     }
