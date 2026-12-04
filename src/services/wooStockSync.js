@@ -22,11 +22,11 @@ export async function loadSmlStock(pool) {
   return map;
 }
 
-export async function loadWooProducts(woo) {
+export async function loadWooProducts(woo, fields = 'id,sku,status,manage_stock,stock_quantity') {
   const out = [];
   for (let page = 1; ; page++) {
     const { data, totalPages } = await woo.wc('products', {
-      query: { per_page: 100, page, status: 'any', lang: 'th', _fields: 'id,sku,status,manage_stock,stock_quantity' },
+      query: { per_page: 100, page, status: 'any', lang: 'th', _fields: fields },
       timeout: 60000,
     });
     out.push(...(data || []));
@@ -72,10 +72,52 @@ export async function runStockSync({ pool, woo, dryRun = false, log = console })
   return result;
 }
 
+// Pure: every web product with a SKU next to its SML balance, for the Super Admin check page.
+// state: same | differ (would be updated) | unmanaged | unknown (SML NULL) | nomatch (no SML code)
+export function compareStock(products, sml) {
+  const rows = [];
+  for (const p of products) {
+    const sku = String(p.sku || '').trim();
+    if (!sku || p.status === 'trash') continue;
+    const key = sku.toUpperCase();
+    const has = sml.has(key), raw = has ? sml.get(key) : undefined;
+    const known = has && raw !== null && Number.isFinite(raw);
+    const target = known ? Math.max(0, Math.floor(raw)) : null;
+    const state = !has ? 'nomatch' : !known ? 'unknown' : !p.manage_stock ? 'unmanaged' : p.stock_quantity === target ? 'same' : 'differ';
+    rows.push({ id: p.id, sku, name: p.name || '', status: p.status, web: p.manage_stock ? p.stock_quantity : null, sml: known ? raw : null, target, state });
+  }
+  return rows;
+}
+
+// GET  /api/woo-stock-sync        -> last automatic run (status file)
+// POST /api/woo-stock-sync/check  -> live read-only comparison (writes nothing anywhere)
+export function installWooStockSyncRoutes(app, { pool, woo, statusFile, guard }) {
+  app.get('/api/woo-stock-sync', guard, (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    let last = null;
+    try { last = JSON.parse(readFileSync(statusFile, 'utf8')); } catch {}
+    res.json({ last, enabled: process.env.WOO_STOCK_SYNC !== '0' && woo.configured(), everyMinutes: Math.max(5, Number(process.env.WOO_STOCK_SYNC_MINUTES) || 60) });
+  });
+  let checking = null;
+  app.post('/api/woo-stock-sync/check', guard, async (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    try {
+      checking ||= (async () => {
+        const [sml, products] = await Promise.all([loadSmlStock(pool), loadWooProducts(woo, 'id,sku,name,status,manage_stock,stock_quantity')]);
+        return { checkedAt: new Date().toISOString(), rows: compareStock(products, sml) };
+      })().finally(() => { checking = null; });
+      res.json(await checking);
+    } catch (error) {
+      console.error('Woo stock check failed:', error.code || error.name);
+      res.status(502).json({ error: 'ดึงข้อมูลจากเว็บหรือ SML ไม่สำเร็จ กรุณาลองใหม่' });
+    }
+  });
+}
+
 // Hourly schedule inside the dashboard process. Disable with WOO_STOCK_SYNC=0.
 export function startWooStockSync({ pool, woo, env = process.env, statusFile, now = Date.now, setTimer = setInterval }) {
   if (env.WOO_STOCK_SYNC === '0' || !woo.configured()) return null;
-  const everyMs = Math.max(15, Number(env.WOO_STOCK_SYNC_MINUTES) || 60) * 60000;
+  const everyMs = Math.max(5, Number(env.WOO_STOCK_SYNC_MINUTES) || 60) * 60000;
   let running = false;
   const lastAt = () => { try { return Date.parse(JSON.parse(readFileSync(statusFile, 'utf8')).finishedAt) || 0; } catch { return 0; } };
   const tick = async () => {
@@ -89,7 +131,7 @@ export function startWooStockSync({ pool, woo, env = process.env, statusFile, no
       console.error('Woo stock sync failed:', error.code || error.name, String(error.message || '').slice(0, 160));
     } finally { running = false; }
   };
-  const timer = setTimer(tick, 5 * 60000); // check every 5 minutes; runs when the last success is older than the interval
+  const timer = setTimer(tick, 60000); // check every minute (minimum interval 5 minutes); runs when the last success is older than the interval
   timer?.unref?.();
   setTimeout(tick, 60000).unref?.(); // first check one minute after start
   return { tick, everyMs, HOUR_MS };

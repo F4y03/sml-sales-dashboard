@@ -44,4 +44,5 @@
 - ไฟล์: `src/services/wooStockSync.js` (เริ่มใน `server.js`), สั่งเองได้: `node --env-file=.env scripts/woo-stock-sync.mjs` (ดูอย่างเดียว) / `--write` (เขียนจริง), เทสต์ `tests/test-woo-stock-sync.js`
 - อ่าน `ic_inventory.balance_qty` ผ่าน pool อ่านอย่างเดียว ไม่เขียน SML; เขียนเฉพาะ `stock_quantity` บนเว็บ (ภาษาไทย WCML ส่งต่อให้ภาษาอังกฤษเอง)
 - จับคู่ด้วยรหัสสินค้า = SKU (ไม่สนตัวเล็ก/ใหญ่) ห้ามจับคู่ด้วยชื่อ; balance NULL = ข้าม (NULL != 0); ติดลบ = 0 (สินค้าหมด); สินค้าที่ไม่ได้เปิด "จัดการสต็อก" ไม่แตะ แค่รายงาน
-- ทุก 5 นาทีเช็กว่าครั้งสุดท้ายที่สำเร็จเกิน `WOO_STOCK_SYNC_MINUTES` (ค่าเริ่ม 60) หรือยัง; ผลล่าสุดอยู่ที่ `data/woo-stock-sync.json`; ปิดด้วย `WOO_STOCK_SYNC=0`
+- ทุก 1 นาทีเช็กว่าครั้งสุดท้ายที่สำเร็จเกิน `WOO_STOCK_SYNC_MINUTES` (ค่าเริ่ม 60, ต่ำสุด 5) หรือยัง; ผลล่าสุดอยู่ที่ `data/woo-stock-sync.json`; ปิดด้วย `WOO_STOCK_SYNC=0`
+- หน้าเช็ก: `/woo-stock-sync.html` (เมนู "เช็กสต็อกเว็บ", Super Admin เท่านั้น) — `GET /api/woo-stock-sync` = ผลรอบล่าสุด, `POST /api/woo-stock-sync/check` = เทียบสดแบบอ่านอย่างเดียว (`compareStock`) ไม่เขียนเว็บ/SML

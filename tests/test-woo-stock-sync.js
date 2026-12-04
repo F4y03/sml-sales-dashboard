@@ -1,7 +1,7 @@
 // SML -> Woo stock sync: match by code (case-insensitive), NULL skipped, negative -> 0, unmanaged untouched, batch writes.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { planStockSync, runStockSync } from '../src/services/wooStockSync.js';
+import { compareStock, planStockSync, runStockSync } from '../src/services/wooStockSync.js';
 
 const sml = new Map([['A1', 5], ['B2', -3], ['C3', null], ['D4', 7], ['E5', 2.9], ['F6', 4]]);
 const products = [
@@ -43,4 +43,15 @@ test('run writes only the planned stock fields, and dry run writes nothing', asy
   const batch = calls.find(c => c.path === 'products/batch');
   assert.deepEqual(batch.opts.body.update, [{ id: 1, stock_quantity: 5 }, { id: 2, stock_quantity: 0 }, { id: 5, stock_quantity: 2 }]);
   assert.equal(real.written, 3);
+});
+
+test('compareStock labels every web product for the check page and agrees with the plan', () => {
+  const rows = compareStock([...products, { id: 9, sku: 'ZZ', status: 'publish', manage_stock: true, stock_quantity: 1 }], sml);
+  const by = Object.fromEntries(rows.map(r => [r.sku, r]));
+  assert.equal(by.a1.state, 'differ'); assert.equal(by.a1.target, 5);
+  assert.equal(by.B2.state, 'differ'); assert.equal(by.B2.target, 0);
+  assert.equal(by.C3.state, 'unknown'); assert.equal(by.C3.sml, null);
+  assert.equal(by.D4.state, 'unmanaged'); assert.equal(by.D4.web, null);
+  assert.equal(by.ZZ.state, 'nomatch');
+  assert.equal(rows.filter(r => r.state === 'differ').length, planStockSync(products, sml).updates.length);
 });

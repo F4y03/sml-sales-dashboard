@@ -26,13 +26,13 @@ import { installGoogleSheets } from './src/routes/google-sheets.js';
 import { createAccessStore } from './src/models/accessStore.js';
 import { startDailyBackup } from './src/services/backup.js';
 import { createScopedPool } from './src/services/territoryService.js';
-import { installAccess } from './src/middleware/access.js';
+import { installAccess, requireSuperAdmin } from './src/middleware/access.js';
 import { installSelfRoutes } from './src/routes/selfRoutes.js';
 import { installProductSheetProxy } from './src/routes/productSheetProxy.js';
 import { installCategoryPreviewProxy } from './src/routes/categoryPreviewProxy.js';
 import { installAdminRoutes } from './src/routes/adminRoutes.js';
 import { createWooClient } from './src/services/wooCommerceApi.js';
-import { startWooStockSync } from './src/services/wooStockSync.js';
+import { startWooStockSync, installWooStockSyncRoutes } from './src/services/wooStockSync.js';
 
 const app = express();
 const smlPool = new pg.Pool({ connectionTimeoutMillis: 5000, statement_timeout: 15000, max: 5, options: '-c default_transaction_read_only=on' });
@@ -75,7 +75,9 @@ installOnlineOrders(app, accessStore, auth.audit);
 installExecSales(app);
 installGoogleSheets(app, accessStore, auth.audit);
 // SML -> website stock, hourly (WOO_STOCK_SYNC=0 disables). Uses the read-only SML pool, never writes SML.
-startWooStockSync({ pool: smlPool, woo: createWooClient(process.env), statusFile: fileURLToPath(new URL('./data/woo-stock-sync.json', import.meta.url)) });
+const wooStock = { pool: smlPool, woo: createWooClient(process.env), statusFile: fileURLToPath(new URL('./data/woo-stock-sync.json', import.meta.url)) };
+startWooStockSync(wooStock);
+installWooStockSyncRoutes(app, { ...wooStock, guard: requireSuperAdmin }); // check page, Super Admin only
 installProducts(app, pool);
 installAnalytics(app, pool);
 installSalesTarget(app, accessStore, auth.audit);

@@ -47,6 +47,7 @@ export function installAccess(app) {
     if(path==='/order-permissions.html')return req.auth.role==='super_admin'?next():forbidden();
     if(path==='/system-admin.html')return canAdmin(req.auth)?next():forbidden();
     if(path==='/pending-product-images.html')return req.auth.role==='super_admin'?next():forbidden();
+    if(path==='/woo-stock-sync.html'||path==='/api/woo-stock-sync'||path.startsWith('/api/woo-stock-sync/'))return req.auth.role==='super_admin'?next():forbidden();
     // ลูกค้า & สต็อก: Super Admin / ผู้บริหาร that see every territory (whole-company stock and movements).
     if(path==='/customer-stock.html'||path==='/api/customer-stock'||path.startsWith('/api/customer-stock/'))
       return CUSTOMER_STOCK_ROLES.includes(req.auth.role)&&req.auth.scope!=='territory'?next():forbidden();

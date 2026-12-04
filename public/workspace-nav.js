@@ -405,6 +405,11 @@ window.prplusUser
     if (user.role === "super_admin") {
       const link = document.createElement("a");
       link.href = "/pending-product-images.html";
+      const stock = document.createElement("a");
+      stock.href = "/woo-stock-sync.html";
+      stock.innerHTML = `${workspaceIcon("admin")}เช็กสต็อกเว็บ`;
+      stock.title = "เทียบสต็อกเว็บไซต์กับ SML";
+      workspace.querySelector("nav").append(stock);
       link.innerHTML = `${workspaceIcon("images")}รูปสินค้ารอเพิ่มใน SML`;
       link.title = "รูปสินค้ารอเพิ่มใน SML";
       workspace.querySelector("nav").append(link);

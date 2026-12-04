@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>เช็กสต็อกเว็บ · PROPLUS</title>
+    <link rel="icon" type="image/png" href="/assets/pr-plus-logo-red.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css?v=20260925-bill-dialog-3" />
+    <link rel="stylesheet" href="overview-top.css" />
+    <link rel="stylesheet" href="workspace-nav.css" />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="/theme-modes.css" />
+    <link rel="stylesheet" href="marketplace.css?v=20261029-filter" />
+    <link rel="stylesheet" href="online-orders.css?v=20261120-2" />
+    <style>
+      .ws-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+      .ws-card { border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; background: var(--panel, transparent); }
+      .ws-card small { display: block; color: var(--muted); font-size: 12px; }
+      .ws-card strong { display: block; font-size: 26px; margin-top: 4px; }
+      .ws-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+      .ws-filters button { border: 1px solid var(--line); background: transparent; color: inherit; border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+      .ws-filters button[aria-pressed="true"] { background: #e11d2a; border-color: #e11d2a; color: #fff; }
+      .ws-filters input { flex: 1 1 180px; min-width: 0; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font: inherit; background: transparent; color: inherit; }
+      .ws-num { text-align: right; font-variant-numeric: tabular-nums; }
+      .ws-big-ok { font-size: 18px; font-weight: 700; }
+    </style>
+    <script src="/theme-mode.js"></script>
+    <script src="workspace-nav.js?v=20261204-stock" defer></script>
+    <script src="woo-stock-sync.js?v=20261204-1" defer></script>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#e11d2a" />
+    <link rel="apple-touch-icon" href="/assets/app-icon-180.png?v=2" />
+  </head>
+  <body>
+    <div class="main-shell">
+      <main class="mp-main">
+        <div id="overview-top">
+          <header class="ov-header">
+            <div class="ov-title-block">
+              <p class="ov-eyebrow">SUPER ADMIN · PROPLUSAUDIO.COM</p>
+              <h1>เช็กสต็อกเว็บ<span class="ov-dot" aria-hidden="true">.</span></h1>
+              <p class="ov-subtitle">เทียบจำนวนสินค้าบนเว็บกับยอดคงเหลือใน SML (จับคู่ด้วยรหัสสินค้า = SKU) · หน้านี้ดูอย่างเดียว ไม่แก้อะไร</p>
+            </div>
+            <div class="ov-actions"><button class="ov-btn" type="button" id="check-btn">เช็กตอนนี้</button></div>
+          </header>
+        </div>
+
+        <section class="mp-panel" aria-labelledby="auto-title">
+          <div class="mp-panel-head"><h2 id="auto-title">อัปเดตอัตโนมัติรอบล่าสุด</h2><small class="mp-muted oo-count" id="auto-note"></small></div>
+          <p id="auto-state" class="mp-muted" role="status">กำลังโหลด…</p>
+          <div class="ws-cards" id="auto-cards" hidden></div>
+        </section>
+
+        <section class="mp-panel" aria-labelledby="check-title">
+          <div class="mp-panel-head"><h2 id="check-title">ผลเทียบตอนนี้</h2><small class="mp-muted oo-count" id="check-note"></small></div>
+          <p id="check-state" class="mp-muted" role="status">กำลังเทียบยอด… (ใช้เวลาประมาณ 30 วินาที)</p>
+          <div id="check-wrap" hidden>
+            <p class="ws-big-ok" id="check-verdict"></p>
+            <div class="ws-filters" id="filters">
+              <button type="button" data-state="differ" aria-pressed="true">ไม่ตรง</button>
+              <button type="button" data-state="same" aria-pressed="false">ตรงแล้ว</button>
+              <button type="button" data-state="unmanaged" aria-pressed="false">ไม่ได้นับสต็อกบนเว็บ</button>
+              <button type="button" data-state="unknown" aria-pressed="false">SML ไม่มียอด</button>
+              <button type="button" data-state="nomatch" aria-pressed="false">ไม่มีรหัสใน SML</button>
+              <button type="button" data-state="" aria-pressed="false">ทั้งหมด</button>
+              <input type="search" id="search" placeholder="ค้นหารหัส / ชื่อสินค้า" aria-label="ค้นหารหัสหรือชื่อสินค้า" />
+            </div>
+            <p id="rows-empty" class="mp-muted" hidden>ไม่มีรายการในกลุ่มนี้</p>
+            <div class="mp-scroll" id="rows-wrap">
+              <table class="mp-table">
+                <thead><tr><th scope="col">รหัส (SKU)</th><th scope="col">ชื่อบนเว็บ</th><th scope="col" class="ws-num">บนเว็บ</th><th scope="col" class="ws-num">SML</th><th scope="col">สถานะ</th></tr></thead>
+                <tbody id="rows-body"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </body>
+</html>
