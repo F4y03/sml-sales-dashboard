@@ -39,3 +39,9 @@
   - สำรอง `findSlips`: URL รูป https จาก meta ที่ชื่อเกี่ยวกับ slip/payment หรือจากโน้ต
 - `POST /api/online-orders/:id/payment` (orders_update): confirm = `set_paid` + processing + โน้ตภายในว่าใครตรวจ; reject = โน้ต (เลือกแจ้งลูกค้าได้) สถานะคงเดิม; cancel = ต้องมีเหตุผล → cancelled + (ถ้าติ๊ก) โน้ตแจ้งลูกค้าพร้อมเหตุผล + โน้ตภายใน; log `orders.payment_confirm|reject|cancel`
 - ออเดอร์ที่อยู่ในคิวตรวจชำระ เปิดแล้วแสดงเฉพาะกล่องตรวจชำระ (ยอด, ธนาคาร, ข้อความลูกค้า, สลิป, ยืนยัน/ไม่พบยอด/ยกเลิก)
+
+## อัปเดตสต็อกเว็บจาก SML อัตโนมัติ (ทุกชั่วโมง)
+- ไฟล์: `src/services/wooStockSync.js` (เริ่มใน `server.js`), สั่งเองได้: `node --env-file=.env scripts/woo-stock-sync.mjs` (ดูอย่างเดียว) / `--write` (เขียนจริง), เทสต์ `tests/test-woo-stock-sync.js`
+- อ่าน `ic_inventory.balance_qty` ผ่าน pool อ่านอย่างเดียว ไม่เขียน SML; เขียนเฉพาะ `stock_quantity` บนเว็บ (ภาษาไทย WCML ส่งต่อให้ภาษาอังกฤษเอง)
+- จับคู่ด้วยรหัสสินค้า = SKU (ไม่สนตัวเล็ก/ใหญ่) ห้ามจับคู่ด้วยชื่อ; balance NULL = ข้าม (NULL != 0); ติดลบ = 0 (สินค้าหมด); สินค้าที่ไม่ได้เปิด "จัดการสต็อก" ไม่แตะ แค่รายงาน
+- ทุก 5 นาทีเช็กว่าครั้งสุดท้ายที่สำเร็จเกิน `WOO_STOCK_SYNC_MINUTES` (ค่าเริ่ม 60) หรือยัง; ผลล่าสุดอยู่ที่ `data/woo-stock-sync.json`; ปิดด้วย `WOO_STOCK_SYNC=0`
