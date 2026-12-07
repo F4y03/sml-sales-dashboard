@@ -374,6 +374,33 @@
 .admin-shell .check input {
   width: auto;
 }
+/* Long permission names: keep the box full size and on the first line; detail in a muted second line. */
+.admin-shell .checks label.check {
+  align-items: flex-start;
+  line-height: 1.4;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+}
+.admin-shell .checks label.check:hover {
+  border-color: var(--line, #e4e4e7);
+}
+.admin-shell .checks .check input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+}
+.admin-shell .check-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.admin-shell .check-note {
+  font-size: 12px;
+  color: var(--muted, #71717a);
+}
 .admin-shell [aria-invalid="true"] {
   border-color: var(--negative, #f87171);
   box-shadow: 0 0 0 3px #ef444426;
