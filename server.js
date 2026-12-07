@@ -22,6 +22,7 @@ import { installLazadaShop } from './src/routes/lazada-shop.js';
 import { installShopeeShop } from './src/routes/shopee-shop.js';
 import { installOnlineOrders } from './src/routes/online-orders.js';
 import { installExecSales } from './src/routes/exec-sales.js';
+import { installWebAnalytics } from './src/routes/web-analytics.js';
 import { installGoogleSheets } from './src/routes/google-sheets.js';
 import { createAccessStore } from './src/models/accessStore.js';
 import { startDailyBackup } from './src/services/backup.js';
@@ -73,6 +74,7 @@ installLazadaShop(app, accessStore, auth.audit);
 installShopeeShop(app, accessStore, auth.audit);
 installOnlineOrders(app, accessStore, auth.audit);
 installExecSales(app);
+installWebAnalytics(app);
 installGoogleSheets(app, accessStore, auth.audit);
 // SML -> website stock, hourly (WOO_STOCK_SYNC=0 disables). Uses the read-only SML pool, never writes SML.
 const wooStock = { pool: smlPool, woo: createWooClient(process.env), statusFile: fileURLToPath(new URL('./data/woo-stock-sync.json', import.meta.url)) };

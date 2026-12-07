@@ -1,0 +1,11 @@
+/* ผู้เข้าชมเว็บไซต์ — reuses exec-sales.css / marketplace.css; only the bar tables are new. */
+.ga-table { display: grid; gap: 6px; }
+.ga-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 8px; overflow: hidden; font-size: 14px; }
+.ga-row > * { position: relative; }
+.ga-bar { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--es-c1) 12%, transparent); border-radius: 8px; }
+.ga-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ga-name small { display: block; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; }
+.ga-val { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.ga-val small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+.ga-empty { color: var(--muted); padding: 18px 0; text-align: center; }
+#kpis.is-loading .ov-value { color: transparent; }

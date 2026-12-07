@@ -30,6 +30,8 @@ const workspaceIcons = {
     '<circle cx="7" cy="7" r="3"/><path d="M2 19v-2a5 5 0 0 1 8-4"/><path d="m13 12 4-2 4 2-4 2-4-2Zm0 0v5l4 2 4-2v-5m-4 2v5"/>',
   orders:
     '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h5m1 4 2 2 4-4"/>',
+  visitors:
+    '<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/>',
   website:
     '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
   catalog:
@@ -50,6 +52,7 @@ workspace.innerHTML = `
     <a href="marketplace.html" data-page="marketplace">${workspaceIcon("marketplace")}ยอดขายออนไลน์</a>
     <a href="online-orders.html" data-page="online-orders">${workspaceIcon("orders")}จัดการออเดอร์ออนไลน์</a>
     <a href="exec-sales.html" data-page="exec-sales">${workspaceIcon("website")}ยอดขายเว็บไซต์</a>
+    <a href="web-analytics.html" data-page="web-analytics">${workspaceIcon("visitors")}ผู้เข้าชมเว็บไซต์</a>
     <a href="consignment.html" data-page="consignment">${workspaceIcon("consignment")}รับ–เบิกสินค้าฝาก</a>
     <a href="products.html" data-page="products">${workspaceIcon("products")}เช็คราคา/สต๊อก</a>
     <a href="customer-stock.html" data-page="customer-stock">${workspaceIcon("customer-stock")}ลูกค้า &amp; สต็อก</a>
@@ -350,7 +353,7 @@ window.prplusUser
       )
         link.hidden = true;
       // หน้าเว็บไซต์: Super Admin or a per-user grant only (server: canViewExecSales ignores role grants).
-      if (link.dataset.page === "exec-sales")
+      if (link.dataset.page === "exec-sales" || link.dataset.page === "web-analytics")
         link.hidden = !(
           user.role === "super_admin" ||
           user.additionalPermissions?.includes("exec_sales_view")

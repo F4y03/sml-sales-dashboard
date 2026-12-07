@@ -43,7 +43,7 @@ export function installAccess(app) {
     // จัดการออเดอร์ออนไลน์: page + every /api/online-orders route need an order permission (403 even when the URL is typed directly);
     // updates additionally need orders_update (route middleware). The permission page is Super Admin only.
     if(path==='/online-orders.html'||path==='/api/online-orders'||path.startsWith('/api/online-orders/'))return canViewOrders(req.auth)?next():forbidden();
-    if(path==='/exec-sales.html'||path==='/api/exec-sales'||path.startsWith('/api/exec-sales/'))return canViewExecSales(req.auth)?next():forbidden();
+    if(path==='/exec-sales.html'||path==='/api/exec-sales'||path.startsWith('/api/exec-sales/')||path==='/web-analytics.html'||path==='/api/web-analytics')return canViewExecSales(req.auth)?next():forbidden();
     if(path==='/order-permissions.html')return req.auth.role==='super_admin'?next():forbidden();
     if(path==='/system-admin.html')return canAdmin(req.auth)?next():forbidden();
     if(path==='/pending-product-images.html')return req.auth.role==='super_admin'?next():forbidden();

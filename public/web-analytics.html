@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ผู้เข้าชมเว็บไซต์ · PROPLUS</title>
+    <link rel="icon" type="image/png" href="/assets/pr-plus-logo-red.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css?v=20260925-bill-dialog-3" />
+    <link rel="stylesheet" href="overview-top.css" />
+    <link rel="stylesheet" href="workspace-nav.css" />
+    <link rel="stylesheet" href="theme.css" />
+    <link rel="stylesheet" href="/theme-modes.css" />
+    <link rel="stylesheet" href="marketplace.css?v=20261029-filter" />
+    <link rel="stylesheet" href="exec-sales.css?v=20261120-2" />
+    <link rel="stylesheet" href="web-analytics.css?v=20261207-1" />
+    <script src="/theme-mode.js"></script>
+    <script src="assets/chart.umd.js" defer></script>
+    <script src="workspace-nav.js?v=20261207-ga" defer></script>
+    <script src="web-analytics.js?v=20261207-1" defer></script>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#e11d2a" />
+    <link rel="apple-touch-icon" href="/assets/app-icon-180.png?v=2" />
+  </head>
+  <body>
+    <div class="main-shell">
+      <main class="mp-main es-main">
+        <div id="overview-top">
+          <header class="ov-header">
+            <div class="ov-title-block">
+              <p class="ov-eyebrow">GOOGLE ANALYTICS · PROPLUSAUDIO.COM</p>
+              <h1>ผู้เข้าชมเว็บไซต์<span class="ov-dot" aria-hidden="true">.</span></h1>
+              <p class="ov-subtitle">จำนวนคนเข้าเว็บ ช่องทาง หน้าที่ดู และอัตราการสั่งซื้อ · ข้อมูล Google Analytics อาจช้ากว่าจริงไม่กี่ชั่วโมง <span id="live" class="ov-live" role="status">กำลังโหลด…</span></p>
+            </div>
+          </header>
+
+          <section class="ov-filters" aria-label="เลือกช่วงเวลา">
+            <form id="filters" class="ov-filter-row">
+              <div class="ov-presets" role="group" aria-label="เลือกช่วงเวลา">
+                <button type="button" data-preset="today" aria-pressed="false">วันนี้</button
+                ><button type="button" data-preset="yesterday" aria-pressed="false">เมื่อวาน</button
+                ><button type="button" data-preset="7d" aria-pressed="true">7 วัน</button
+                ><button type="button" data-preset="28d" aria-pressed="false">28 วัน</button
+                ><button type="button" data-preset="month" aria-pressed="false">เดือนนี้</button
+                ><button type="button" data-preset="prev-month" aria-pressed="false">เดือนก่อน</button
+                ><button type="button" data-preset="custom" aria-pressed="false">กำหนดเอง</button>
+              </div>
+              <div class="ov-dates" id="custom-dates" hidden>
+                <label><span>จากวันที่</span><input type="date" id="start" required /></label>
+                <span class="ov-dates-arrow" aria-hidden="true">→</span>
+                <label><span>ถึงวันที่</span><input type="date" id="end" required /></label>
+              </div>
+              <div class="ov-filter-actions" id="custom-apply" hidden><button type="submit" class="ov-btn ov-btn-primary">แสดงข้อมูล</button></div>
+            </form>
+            <div class="ov-range-line"><span class="ov-range-label">ช่วงข้อมูล</span><strong id="display-period">—</strong><span class="ov-range-label">เทียบกับ</span><span id="display-prev" class="ov-chip">—</span></div>
+          </section>
+
+          <p id="error" class="es-alert" role="alert" hidden></p>
+
+          <section class="ov-kpis es-kpis" id="kpis" aria-label="สรุปผู้เข้าชม">
+            <article class="ov-card ov-featured" data-kpi="activeUsers"><div class="ov-head"><span class="ov-name">ผู้ใช้</span><span class="ov-badge" hidden></span></div><div class="ov-value">—</div><div class="ov-foot"><span class="es-prev">ช่วงก่อน —</span></div></article>
+            <article class="ov-card" data-kpi="sessions"><div class="ov-head"><span class="ov-name">เซสชัน (ครั้งที่เข้า)</span><span class="ov-badge" hidden></span></div><div class="ov-value">—</div><div class="ov-foot"><span class="es-prev">ช่วงก่อน —</span></div></article>
+            <article class="ov-card" data-kpi="screenPageViews"><div class="ov-head"><span class="ov-name">การเปิดดูหน้า</span><span class="ov-badge" hidden></span></div><div class="ov-value">—</div><div class="ov-foot"><span class="es-prev">ช่วงก่อน —</span></div></article>
+            <article class="ov-card" data-kpi="newUsers"><div class="ov-head"><span class="ov-name">ผู้ใช้ใหม่</span><span class="ov-badge" hidden></span></div><div class="ov-value">—</div><div class="ov-foot"><span class="es-prev">ช่วงก่อน —</span></div></article>
+            <article class="ov-card" data-kpi="conversion"><div class="ov-head"><span class="ov-name">อัตราสั่งซื้อ</span><span class="ov-badge" hidden></span></div><div class="ov-value">—</div><div class="ov-foot"><span class="es-prev">ช่วงก่อน —</span></div></article>
+          </section>
+        </div>
+
+        <div class="mp-grid es-grid" id="panels">
+          <section class="mp-panel mp-span-2 es-panel" aria-labelledby="t-daily">
+            <div class="mp-panel-head"><h2 id="t-daily">ผู้เข้าชมรายวัน</h2></div>
+            <div class="es-legend" id="legend-daily"></div>
+            <div class="es-chart es-chart-lg"><canvas id="chart-daily" role="img" aria-label="กราฟเส้นผู้ใช้ เซสชัน และการเปิดดูหน้ารายวัน"></canvas></div>
+          </section>
+          <section class="mp-panel es-panel" aria-labelledby="t-channels"><div class="mp-panel-head"><h2 id="t-channels">มาจากช่องทางไหน</h2></div><div class="ga-table" id="channels"></div></section>
+          <section class="mp-panel es-panel" aria-labelledby="t-sources"><div class="mp-panel-head"><h2 id="t-sources">เว็บ/แหล่งที่มา 10 อันดับ</h2></div><div class="ga-table" id="sources"></div></section>
+          <section class="mp-panel mp-span-2 es-panel" aria-labelledby="t-pages"><div class="mp-panel-head"><h2 id="t-pages">หน้าที่มีคนดูมากที่สุด 10 อันดับ</h2></div><div class="ga-table" id="pages"></div></section>
+          <section class="mp-panel es-panel" aria-labelledby="t-devices"><div class="mp-panel-head"><h2 id="t-devices">อุปกรณ์</h2></div><div class="ga-table" id="devices"></div></section>
+          <section class="mp-panel es-panel" aria-labelledby="t-cities"><div class="mp-panel-head"><h2 id="t-cities">เมือง 10 อันดับ</h2></div><div class="ga-table" id="cities"></div></section>
+        </div>
+      </main>
+    </div>
+  </body>
+</html>

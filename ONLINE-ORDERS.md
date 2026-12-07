@@ -59,3 +59,10 @@
 ## แจ้งเตือนออเดอร์ใหม่
 - `/api/online-orders/summary` ส่ง `recent` (20 ออเดอร์ล่าสุดตาม id) + `taxDocsWaiting` (ขอใบกำกับภาษีที่ยังไม่ส่ง ใน 100 ออเดอร์ล่าสุด)
 - หน้าเว็บเรียก summary ทุก 1 นาที (แม้อยู่แท็บอื่น); id ที่มากกว่าค่าที่ `รับทราบ` ล่าสุด (localStorage `oo-seen-order-id` ต่อเบราว์เซอร์) = ใหม่ → แถบแจ้งเตือน + เสียง (ปิดได้) + ตัวเลขบนชื่อแท็บ + แจ้งเตือนบนเครื่องถ้าอนุญาต; ตัวเลขบนปุ่ม ตรวจชำระ / รอจัดส่ง / ขอใบกำกับภาษี
+
+## ผู้เข้าชมเว็บไซต์ (Google Analytics 4)
+- หน้า `web-analytics.html` + API `GET /api/web-analytics?start=&end=` (ไม่เกิน 366 วัน) สิทธิ์เดียวกับ "ยอดขายเว็บไซต์" (`canViewExecSales`) ทั้งหน้าและ API; เมนูอยู่ใต้ "ยอดขายเว็บไซต์"
+- `.env`: `GA4_PROPERTY_ID` (ตัวเลข property) + `GOOGLE_APPLICATION_CREDENTIALS` (path ไฟล์ key ของ Service Account ที่มีสิทธิ์ Viewer ใน GA) — key อยู่นอก repo ห้ามส่งเข้า Git/browser
+- `src/services/ga4.js` เซ็น JWT ด้วย node:crypto (ไม่มี dependency เพิ่ม), cache token; route cache ผล 5 นาทีต่อช่วงวันที่
+- แสดง: ผู้ใช้/เซสชัน/การเปิดดูหน้า/ผู้ใช้ใหม่ เทียบช่วงก่อนหน้าความยาวเท่ากัน, กราฟรายวัน, ช่องทาง, แหล่งที่มา, หน้ายอดนิยม, อุปกรณ์, เมือง
+- อัตราสั่งซื้อ = ออเดอร์ WooCommerce สถานะ processing/completed/on-hold ในช่วงเดียวกัน ÷ เซสชัน GA (ออเดอร์ในถังขยะไม่นับ)
