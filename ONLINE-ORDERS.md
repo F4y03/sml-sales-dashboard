@@ -16,6 +16,7 @@
 - การ์ด: รอชำระ = pending + on-hold, รอจัด = processing, ส่งแล้ววันนี้ = completed ที่ `date_completed_gmt` ≥ 00:00 เวลาไทย, ค้างเกิน 2 วัน = processing ที่สั่งก่อน 48 ชม.
 - ยอดขาย: การ์ดจาก `reports/sales` (ยอดเฉลี่ย = total_sales ÷ total_orders), กราฟรายวันจาก `wc-analytics/reports/revenue/stats?interval=day` (ถ้าล้มเหลวใช้ totals รายวันจาก `reports/sales`), ขายดีจาก `reports/top_sellers` (เรียงตามจำนวนชิ้น)
 - เลขพัสดุ = โน้ต `customer_note: true` (ลูกค้าได้อีเมล); โน้ตทีม / Serial = `customer_note: false`
+- ส่งเลขพัสดุตอนออเดอร์เป็น `processing` (รอจัดส่ง) → เปลี่ยนเป็น `completed` ให้อัตโนมัติ (มี confirm + audit `via: tracking`); สถานะอื่นไม่แตะ; ถ้าเปลี่ยนสถานะพลาด โน้ตยังอยู่และแจ้งให้เปลี่ยนเอง
 
 ## ทดสอบ
 `node --test tests/test-online-orders.js` (fake fetch, ไม่เรียกเว็บจริง)

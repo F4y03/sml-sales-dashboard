@@ -295,15 +295,28 @@
     // Notes
     const notesList = el('ol', 'oo-notes');
     if (!notes.length) notesList.append(el('li', 'mp-muted', 'ยังไม่มีโน้ต'));
-    for (const n of notes) {
+    const NOTES_SHOWN = 3; // latest few; the rest behind "ดูทั้งหมด"
+    notes.forEach((n, i) => {
       const li = el('li', 'oo-note');
       li.dataset.customer = String(n.customerNote);
+      if (i >= NOTES_SHOWN) li.hidden = true;
       const head = el('div', 'oo-note-head');
       head.append(el('span', 'oo-note-type', n.customerNote ? 'แจ้งลูกค้า' : 'ภายใน'), el('small', '', `${thaiDateTime(n.date)}${n.author ? ' · ' + n.author : ''}`));
       li.append(head, el('p', '', n.note));
       notesList.append(li);
+    });
+    const noteParts = [notesList];
+    if (notes.length > NOTES_SHOWN) {
+      const more = el('button', 'mp-btn mp-btn-sm oo-notes-more', `ดูทั้งหมด (${notes.length})`); more.type = 'button';
+      more.addEventListener('click', () => {
+        const open = more.dataset.open !== 'true';
+        more.dataset.open = String(open);
+        notesList.querySelectorAll('.oo-note').forEach((li, i) => { if (i >= NOTES_SHOWN) li.hidden = !open; });
+        more.textContent = open ? 'ย่อ' : `ดูทั้งหมด (${notes.length})`;
+      });
+      noteParts.push(more);
     }
-    parts.push(section('โน้ตของออเดอร์', notesList));
+    parts.push(section('โน้ตของออเดอร์', ...noteParts));
     body.replaceChildren(...parts);
   }
 
@@ -471,10 +484,26 @@
     const tracking = el('input', 'mp-input'); tracking.required = true; tracking.maxLength = 60; tracking.placeholder = 'เช่น TH0123456789'; tracking.autocomplete = 'off'; tracking.pattern = '[A-Za-z0-9\\- ]+';
     const l2 = el('label', '', 'เลขพัสดุ'); l2.append(tracking);
     const btn = el('button', 'mp-btn mp-btn-sm mp-btn-primary', 'ส่งเลขพัสดุให้ลูกค้า'); btn.type = 'submit';
-    const hint = el('small', 'oo-hint', 'บันทึกเป็นโน้ตแจ้งลูกค้า (ลูกค้าได้รับอีเมลจากเว็บไซต์)');
+    const willComplete = o.status === 'processing';
+    const hint = el('small', 'oo-hint', 'บันทึกเป็นโน้ตแจ้งลูกค้า (ลูกค้าได้รับอีเมลจากเว็บไซต์)' + (willComplete ? ' และเปลี่ยนสถานะเป็น "สำเร็จ / ส่งแล้ว" ให้อัตโนมัติ' : ''));
     const msg = formStatus();
     form.append(l1, l2, btn, hint, msg);
-    form.addEventListener('submit', e => submitNote(e, form, msg, { kind: 'tracking', carrier: carrier.value, tracking: tracking.value.trim() }, o));
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const t = tracking.value.trim();
+      if (willComplete) {
+        const ok = await confirmChange(`ส่งเลขพัสดุ ${t} (${carrier.value}) ให้ลูกค้า\nและเปลี่ยนสถานะออเดอร์ #${o.number} เป็น "สำเร็จ / ส่งแล้ว"?\n\nเว็บไซต์จะส่งอีเมลแจ้งลูกค้า`);
+        if (!ok) return;
+      }
+      setBusy(form, true); msg.dataset.state = ''; msg.textContent = 'กำลังบันทึก…';
+      try {
+        const r = await api(`/api/online-orders/${o.id}/notes`, { method: 'POST', body: { kind: 'tracking', carrier: carrier.value, tracking: t } });
+        await refreshNotes();
+        renderDetail();
+        if (r.statusChange && !r.statusChange.skipped) { loadOrders({ quiet: true }); loadSummary(); }
+        if (r.statusChange?.error) alert('ส่งเลขพัสดุแล้ว แต่เปลี่ยนสถานะไม่สำเร็จ: ' + r.statusChange.error + '\nกรุณาเปลี่ยนสถานะเองที่ "เปลี่ยนสถานะ"');
+      } catch (error) { msg.dataset.state = 'error'; msg.textContent = 'บันทึกไม่สำเร็จ: ' + error.message; setBusy(form, false); }
+    });
     return form;
   }
 

@@ -349,7 +349,21 @@ ${notify ? 'ส่งอีเมลแจ้งลูกค้าแล้ว' 
     } else throw bad('ประเภทโน้ตไม่ถูกต้อง');
     const r = await woo.wc(`orders/${id}/notes`, { method: 'POST', body: { note, customer_note: customerNote } });
     audit.record(req.auth, 'orders.note', 'online_orders', { orderId: id, kind }, null, req.socket.remoteAddress);
-    res.status(201).json({ note: mapNote(r.data || {}) });
+    // ส่งเลขพัสดุ = ส่งของแล้ว: a รอจัดส่ง (processing) order moves to completed. Other statuses are left alone
+    // (unpaid / cancelled orders must not be completed by a tracking note). The note above already stands if this fails.
+    let statusChange = null;
+    if (kind === 'tracking') {
+      try {
+        const before = await woo.wc(`orders/${id}`, { query: { _fields: 'id,status' } });
+        const from = before.data?.status;
+        if (from === 'processing') {
+          await woo.wc(`orders/${id}`, { method: 'PUT', body: { status: 'completed' } });
+          audit.record(req.auth, 'orders.status', 'online_orders', { orderId: id, from, to: 'completed', via: 'tracking' }, null, req.socket.remoteAddress);
+          statusChange = { from, to: 'completed' };
+        } else statusChange = { from, to: from, skipped: true };
+      } catch (error) { statusChange = { error: error.message || 'เปลี่ยนสถานะไม่สำเร็จ' }; }
+    }
+    res.status(201).json({ note: mapNote(r.data || {}), statusChange });
   }));
 
   // ---------- จัดการสิทธิ์ (Super Admin only) ----------
