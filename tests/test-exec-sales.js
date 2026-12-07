@@ -114,3 +114,20 @@ test('orders list accepts the drill-down date/product filters', async t => {
   assert.deepEqual([r.start, r.end, r.product], ['2026-11-17', '2026-11-17', 7]);
   assert.equal((await f.request('/api/online-orders?start=2026-11-17&end=2026-11-01', root)).status, 400);
 });
+
+test('ผู้เข้าชมเว็บไซต์: separate per-user grant by Super Admin; independent of เว็บไซต์; logged', async t => {
+  const f = await fixture(t);
+  const exec = await f.create('exec2', 'executive');
+  const [root, execC] = [await f.login('root'), await f.login('exec2')];
+  const page = '/web-analytics.html';
+  assert.equal((await f.request(page, execC)).status, 403);
+  await f.request(`/api/admin/order-permissions/${exec.id}/exec-sales`, root, 'PUT', { enabled: true });
+  assert.equal((await f.request(page, execC)).status, 403, 'exec_sales alone does not open visitors');
+  const g = await (await f.request(`/api/admin/order-permissions/${exec.id}/web-analytics`, root, 'PUT', { enabled: true })).json();
+  assert.equal(g.user.webAnalytics, true);
+  assert.deepEqual([g.log[0].kind, g.log[0].from, g.log[0].to], ['web_analytics', false, true]);
+  assert.notEqual((await f.request(page, execC)).status, 403);
+  await f.request(`/api/admin/order-permissions/${exec.id}/web-analytics`, root, 'PUT', { enabled: false });
+  assert.equal((await f.request(page, execC)).status, 403);
+  assert.equal((await f.request(`/api/admin/order-permissions/1/web-analytics`, root, 'PUT', { enabled: false })).status, 400);
+});

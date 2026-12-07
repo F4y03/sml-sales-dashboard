@@ -353,10 +353,15 @@ window.prplusUser
       )
         link.hidden = true;
       // หน้าเว็บไซต์: Super Admin or a per-user grant only (server: canViewExecSales ignores role grants).
-      if (link.dataset.page === "exec-sales" || link.dataset.page === "web-analytics")
+      if (link.dataset.page === "exec-sales")
         link.hidden = !(
           user.role === "super_admin" ||
           user.additionalPermissions?.includes("exec_sales_view")
+        );
+      if (link.dataset.page === "web-analytics")
+        link.hidden = !(
+          user.role === "super_admin" ||
+          user.additionalPermissions?.includes("web_analytics_view")
         );
       // Role-locked like the server (src/middleware/access.js CUSTOMER_STOCK_ROLES).
       if (link.dataset.page === "customer-stock")
