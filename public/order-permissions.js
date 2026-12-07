@@ -55,12 +55,12 @@
     const toggle = (value, label, path, msgIndex) => {
       const td = el('td'); const wrap2 = el('div', 'oo-perm-ctrl');
       const sw2 = el('label', 'oo-switch');
-      const inp = el('input'); inp.type = 'checkbox'; inp.checked = Boolean(value); inp.disabled = u.role === 'super_admin';
+      const inp = el('input'); inp.type = 'checkbox'; inp.checked = Boolean(value); const always = ['super_admin', 'executive'].includes(u.role); inp.disabled = always;
       inp.setAttribute('aria-label', `${label} — ${u.username}`);
       sw2.append(inp, el('span', 'oo-track'), el('span', '', inp.checked ? 'เห็น' : 'ไม่เห็น'));
       const m2 = el('span', 'oo-perm-msg');
       wrap2.append(sw2, m2);
-      if (u.role === 'super_admin') wrap2.append(el('span', 'oo-perm-note', 'เห็นเสมอ'));
+      if (always) wrap2.append(el('span', 'oo-perm-note', 'เห็นเสมอ'));
       td.append(wrap2);
       inp.addEventListener('change', async () => {
         const want = inp.checked;

@@ -398,6 +398,7 @@ ${notify ? 'ส่งอีเมลแจ้งลูกค้าแล้ว' 
   }));
 
   // ---------- จัดการสิทธิ์ (Super Admin only) ----------
+  const ALWAYS_WEB = new Set(['super_admin', 'executive']); // see canViewExecSales / canViewWebAnalytics
   const levelOf = codes => (codes.includes('orders_update') ? 'update' : codes.includes('orders_view') ? 'view' : 'none');
   function permissionRows() {
     const users = store.all(`SELECT u.id,u.username,u.full_name,u.is_active,u.role_id,r.code AS role,r.name AS role_name FROM users u JOIN roles r ON r.id=u.role_id ORDER BY (r.code='super_admin') DESC,(r.code='admin') DESC,u.username`);
@@ -412,8 +413,8 @@ ${notify ? 'ส่งอีเมลแจ้งลูกค้าแล้ว' 
       const effective = LEVELS[Math.max(LEVELS.indexOf(roleLevel), LEVELS.indexOf(userLevel))];
       return { id: u.id, username: u.username, fullName: u.full_name || '', active: Boolean(u.is_active), role: u.role, roleName: u.role_name, roleLevel, userLevel, effective,
         // หน้าเว็บไซต์: Super Admin always; others only by a per-user grant (role grants are ignored, see canViewExecSales).
-        execSales: u.role === 'super_admin' || execGrants.has(u.id),
-        webAnalytics: u.role === 'super_admin' || webGrants.has(u.id) };
+        execSales: ALWAYS_WEB.has(u.role) || execGrants.has(u.id),
+        webAnalytics: ALWAYS_WEB.has(u.role) || webGrants.has(u.id) };
     });
   }
   function permissionLog() {
@@ -454,7 +455,7 @@ ${notify ? 'ส่งอีเมลแจ้งลูกค้าแล้ว' 
     if (typeof enabled !== 'boolean') throw bad('ค่าสิทธิ์ไม่ถูกต้อง');
     const target = store.get('SELECT u.id,u.username,r.code AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', id);
     if (!target) throw Object.assign(new Error('not found'), { status: 404, publicMessage: 'ไม่พบผู้ใช้' });
-    if (target.role === 'super_admin') throw bad('Super Admin เห็นเมนูเว็บไซต์เสมอ เปลี่ยนไม่ได้');
+    if (ALWAYS_WEB.has(target.role)) throw bad('Super Admin / ผู้บริหาร เห็นเมนูเว็บไซต์เสมอ เปลี่ยนไม่ได้');
     const before = permissionRows().find(u => u.id === id).execSales;
     store.transaction(() => {
       store.run("DELETE FROM user_permissions WHERE user_id=? AND permission_id=(SELECT id FROM permissions WHERE code='exec_sales_view')", id);
@@ -469,7 +470,7 @@ ${notify ? 'ส่งอีเมลแจ้งลูกค้าแล้ว' 
     if (typeof enabled !== 'boolean') throw bad('ค่าสิทธิ์ไม่ถูกต้อง');
     const target = store.get('SELECT u.id,u.username,r.code AS role FROM users u JOIN roles r ON r.id=u.role_id WHERE u.id=?', id);
     if (!target) throw Object.assign(new Error('not found'), { status: 404, publicMessage: 'ไม่พบผู้ใช้' });
-    if (target.role === 'super_admin') throw bad('Super Admin เห็นเมนูผู้เข้าชมเว็บไซต์เสมอ เปลี่ยนไม่ได้');
+    if (ALWAYS_WEB.has(target.role)) throw bad('Super Admin / ผู้บริหาร เห็นเมนูผู้เข้าชมเว็บไซต์เสมอ เปลี่ยนไม่ได้');
     const before = permissionRows().find(u => u.id === id).webAnalytics;
     store.transaction(() => {
       store.run("DELETE FROM user_permissions WHERE user_id=? AND permission_id=(SELECT id FROM permissions WHERE code='web_analytics_view')", id);

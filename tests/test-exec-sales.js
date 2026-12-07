@@ -54,14 +54,14 @@ const Q = '?start=2026-11-14&end=2026-11-20';
 
 test('ยอดขายผู้บริหาร: Super Admin only by default; per-user grant by Super Admin; role grants ignored; logged', async t => {
   const f = await fixture(t);
-  const exec = await f.create('exec1', 'executive'); await f.create('admin1', 'admin');
+  const exec = await f.create('exec1', 'sales'); await f.create('admin1', 'admin');
   const [root, admin, execC] = [await f.login('root'), await f.login('admin1'), await f.login('exec1')];
   for (const c of [admin, execC]) for (const p of ['/exec-sales.html', '/api/exec-sales/me', '/api/exec-sales/overview' + Q, '/api/exec-sales/timeline' + Q, '/api/exec-sales/export' + Q])
     assert.equal((await f.request(p, c)).status, 403, p);
   // Admin cannot grant it.
   assert.equal((await f.request(`/api/admin/order-permissions/${exec.id}/exec-sales`, admin, 'PUT', { enabled: true })).status, 403);
   // A role grant (e.g. via a delegated roles_manage) does not open it.
-  f.store.run("INSERT INTO role_permissions SELECT r.id,p.id FROM roles r,permissions p WHERE r.code='executive' AND p.code='exec_sales_view'");
+  f.store.run("INSERT INTO role_permissions SELECT r.id,p.id FROM roles r,permissions p WHERE r.code='sales' AND p.code='exec_sales_view'");
   assert.equal((await f.request('/api/exec-sales/overview' + Q, execC)).status, 403);
   // Super Admin grants exec1.
   const g = await f.request(`/api/admin/order-permissions/${exec.id}/exec-sales`, root, 'PUT', { enabled: true });
@@ -117,7 +117,10 @@ test('orders list accepts the drill-down date/product filters', async t => {
 
 test('ผู้เข้าชมเว็บไซต์: separate per-user grant by Super Admin; independent of เว็บไซต์; logged', async t => {
   const f = await fixture(t);
-  const exec = await f.create('exec2', 'executive');
+  const exec = await f.create('exec2', 'admin');
+const boss = await f.create('boss1', 'executive'); const bossC = await f.login('boss1');
+for (const p of ['/web-analytics.html', '/exec-sales.html']) assert.notEqual((await f.request(p, bossC)).status, 403, 'executive sees ' + p);
+assert.equal((await f.request(`/api/admin/order-permissions/${boss.id}/web-analytics`, (await f.login('root')), 'PUT', { enabled: false })).status, 400);
   const [root, execC] = [await f.login('root'), await f.login('exec2')];
   const page = '/web-analytics.html';
   assert.equal((await f.request(page, execC)).status, 403);
