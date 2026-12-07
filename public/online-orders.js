@@ -105,6 +105,7 @@
       $('kpi-today').textContent = count(s.completedToday);
       $('kpi-overdue').textContent = count(s.overdue);
       $('kpi-overdue').classList.toggle('down', s.overdue > 0);
+      handleAlerts(s);
     } catch (error) {
       if (id !== state.summaryReq) return;
       for (const k of ['kpi-awaiting', 'kpi-processing', 'kpi-today', 'kpi-overdue']) $(k).textContent = '—';
@@ -114,6 +115,99 @@
       if (id === state.summaryReq) document.querySelector('.oo-kpis').classList.remove('is-loading');
     }
   }
+  // ---------- new-order alerts: the summary carries the newest orders; ids above the last acknowledged one are new.
+  // Banner + sound + tab title, and a desktop notification while the tab is in the background (if allowed).
+  const SEEN_KEY = 'oo-seen-order-id', SOUND_KEY = 'oo-alert-sound';
+  const baseTitle = document.title;
+  let alertedMax = 0, audioCtx = null;
+  const tabCount = (status, n) => {
+    const btn = document.querySelector(`.oo-status-tabs [data-status="${status}"]`);
+    if (!btn) return;
+    let b = btn.querySelector('.oo-tab-count');
+    if (!n) { b?.remove(); return; }
+    if (!b) { b = el('span', 'oo-tab-count'); btn.append(b); }
+    b.textContent = n > 99 ? '99+' : String(n);
+  };
+  function beep() {
+    if (localStorage.getItem(SOUND_KEY) === 'off') return;
+    try {
+      audioCtx ||= new (window.AudioContext || window.webkitAudioContext)();
+      const t = audioCtx.currentTime;
+      for (const [i, f] of [880, 1320].entries()) {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.frequency.value = f; o.connect(g); g.connect(audioCtx.destination);
+        g.gain.setValueAtTime(0.0001, t + i * 0.22); g.gain.exponentialRampToValueAtTime(0.25, t + i * 0.22 + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + i * 0.22 + 0.2);
+        o.start(t + i * 0.22); o.stop(t + i * 0.22 + 0.21);
+      }
+    } catch { /* no audio: banner still shows */ }
+  }
+  // Browsers only allow sound after the user has interacted with the page once.
+  document.addEventListener('pointerdown', () => { try { audioCtx ||= new (window.AudioContext || window.webkitAudioContext)(); audioCtx.resume(); } catch {} }, { once: true });
+
+  function alertControls() {
+    if (document.querySelector('.oo-alert-ctl')) return;
+    const box = el('span', 'oo-alert-ctl');
+    const sound = el('button', 'mp-btn mp-btn-sm'); sound.type = 'button';
+    const paintSound = () => { sound.textContent = localStorage.getItem(SOUND_KEY) === 'off' ? '🔕 เสียงปิด' : '🔔 เสียงเปิด'; };
+    sound.addEventListener('click', () => { localStorage.setItem(SOUND_KEY, localStorage.getItem(SOUND_KEY) === 'off' ? 'on' : 'off'); paintSound(); if (localStorage.getItem(SOUND_KEY) !== 'off') beep(); });
+    paintSound(); box.append(sound);
+    if ('Notification' in window && Notification.permission === 'default') {
+      const ask = el('button', 'mp-btn mp-btn-sm', '🖥 เปิดแจ้งเตือนบนเครื่อง'); ask.type = 'button';
+      ask.addEventListener('click', async () => { await Notification.requestPermission(); ask.remove(); });
+      box.append(ask);
+    }
+    live.after(box);
+  }
+
+  function handleAlerts(s) {
+    alertControls();
+    tabCount('verify', s.awaitingPayment); tabCount('processing', s.processing); tabCount('taxdocs', s.taxDocsWaiting);
+    const recent = s.recent || [];
+    if (!recent.length) return;
+    const max = Math.max(...recent.map(o => o.id));
+    const seen = Number(localStorage.getItem(SEEN_KEY));
+    if (!seen) { localStorage.setItem(SEEN_KEY, String(max)); return; } // first visit: start from now
+    const fresh = recent.filter(o => o.id > seen).sort((a, b) => b.id - a.id);
+    renderAlert(fresh);
+    if (!fresh.length || max <= alertedMax) return;
+    const isNew = fresh.filter(o => o.id > alertedMax);
+    alertedMax = max;
+    beep();
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+      const o = isNew[0];
+      const n = new Notification(isNew.length > 1 ? `ออเดอร์ใหม่ ${isNew.length} รายการ` : `ออเดอร์ใหม่ #${o.number}`,
+        { body: isNew.slice(0, 3).map(x => `#${x.number} ${x.customer} ${money(x.total)}${x.taxDoc ? ' · ขอใบกำกับภาษี' : ''}`).join('\n'), tag: 'oo-new-order' });
+      n.onclick = () => { window.focus(); n.close(); };
+    }
+  }
+
+  function acknowledge(fresh) {
+    if (fresh.length) localStorage.setItem(SEEN_KEY, String(Math.max(Number(localStorage.getItem(SEEN_KEY)) || 0, ...fresh.map(o => o.id))));
+    renderAlert([]);
+  }
+  function renderAlert(fresh) {
+    document.querySelector('.oo-new-alert')?.remove();
+    document.title = fresh.length ? `(${fresh.length}) ${baseTitle}` : baseTitle;
+    if (!fresh.length) return;
+    const box = el('div', 'oo-new-alert'); box.setAttribute('role', 'alert');
+    const txt = el('div', 'oo-new-alert-text');
+    txt.append(el('strong', '', `🔔 มีออเดอร์ใหม่ ${fresh.length} รายการ`));
+    const items = el('ul');
+    for (const o of fresh.slice(0, 5)) {
+      const li = el('li');
+      const a = el('button', 'oo-new-link', `#${o.number}`); a.type = 'button';
+      a.addEventListener('click', () => { acknowledge(fresh); openOrder(o.id); });
+      li.append(a, document.createTextNode(` ${o.customer} · ${money(o.total)} · ${STATUS[o.status]?.[0] || o.status}${o.taxDoc ? ' · 🧾 ขอใบกำกับภาษี' : ''}`));
+      items.append(li);
+    }
+    if (fresh.length > 5) items.append(el('li', 'mp-muted', `และอีก ${fresh.length - 5} รายการ`));
+    txt.append(items);
+    const ok = el('button', 'mp-btn mp-btn-sm', 'รับทราบ'); ok.type = 'button';
+    ok.addEventListener('click', () => acknowledge(fresh));
+    box.append(txt, ok);
+    $('summary-status').after(box);
+  }
+
   document.querySelectorAll('.oo-kpis [data-filter]').forEach(card => {
     const go = () => { setStatus(card.dataset.filter); };
     card.addEventListener('click', go);
@@ -890,7 +984,10 @@
 
   // ---------- boot + auto refresh every 2 minutes
   $('refresh').addEventListener('click', () => { if (state.view === 'sales') loadSales(); else { loadSummary(); loadOrders(); } });
-  setInterval(() => { if (!document.hidden && state.view === 'orders') { loadSummary(); loadOrders({ quiet: true }); } }, 120000);
+  // Summary (new-order alerts) every minute, also in a background tab; the list every 2 minutes while visible.
+  setInterval(() => loadSummary(), 60000);
+  setInterval(() => { if (!document.hidden && state.view === 'orders') loadOrders({ quiet: true }); }, 120000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && state.view === 'orders') loadOrders({ quiet: true }); });
 
   api('/api/online-orders/me').then(me => {
     state.me = me;

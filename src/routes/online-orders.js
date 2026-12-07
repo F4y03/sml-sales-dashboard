@@ -125,7 +125,7 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
   app.get('/api/online-orders/summary', handle(async (_req, res) => {
     const todayStart = bangkokDayStart();
     const count = query => woo.wc('orders', { query: { per_page: 1, _fields: 'id', ...query } }).then(r => r.total);
-    const [pending, onHold, { processing, unverified }, overdue, completedToday] = await Promise.all([
+    const [pending, onHold, { processing, unverified }, overdue, completedToday, recentAll] = await Promise.all([
       count({ status: 'pending' }),
       count({ status: 'on-hold' }),
       (async () => {
@@ -143,8 +143,15 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
         }
         return n;
       })(),
+      // Newest 100 orders: new-order alerts (page compares ids) and ขอใบกำกับภาษี still waiting.
+      woo.wc('orders', { query: { status: 'any', per_page: 100, orderby: 'id', order: 'desc', _fields: 'id,number,status,date_created_gmt,total,billing,shipping,meta_data' } }).then(r => r.data || []),
     ]);
-    res.json({ awaitingPayment: pending + onHold + unverified, pending, onHold, unverified, processing: processing - unverified, completedToday, overdue, checkedAt: new Date().toISOString() });
+    const docReq = recentAll.filter(o => !['cancelled', 'failed', 'checkout-draft'].includes(o.status) && taxDocRequest(o));
+    const docState = docs.docStates(docReq.map(o => o.id));
+    const taxDocsWaiting = docReq.filter(o => !docState.get(o.id).sent).length;
+    const recent = recentAll.filter(o => o.status !== 'checkout-draft').slice(0, 20).map(o => ({ id: o.id, number: String(o.number || o.id), status: o.status,
+      customer: fullName(o.billing) || fullName(o.shipping) || 'ไม่ระบุชื่อ', total: num(o.total), dateCreated: gmt(o.date_created_gmt), taxDoc: Boolean(taxDocRequest(o)) }));
+    res.json({ awaitingPayment: pending + onHold + unverified, pending, onHold, unverified, processing: processing - unverified, completedToday, overdue, taxDocsWaiting, recent, checkedAt: new Date().toISOString() });
   }));
 
   app.get('/api/online-orders', handle(async (req, res) => {

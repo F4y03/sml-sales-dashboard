@@ -81,6 +81,15 @@
 .oo-note-type { font-weight: 700; color: var(--ink); }
 .oo-note p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4; }
 .oo-notes-more { margin-top: 6px; }
+/* new-order alerts */
+.oo-tab-count { display: inline-block; min-width: 18px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: var(--brand, #e11d2a); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.oo-alert-ctl { display: inline-flex; flex-wrap: wrap; gap: 6px; margin-left: 8px; vertical-align: middle; }
+.oo-alert-ctl .mp-btn { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+.oo-new-alert { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin: 0 0 12px; padding: 12px 16px; border: 1px solid var(--tone-gold-soft-border, #f5d77a); border-radius: 12px; background: var(--tone-gold-soft-bg, #fff8e1); animation: oo-pulse 1.2s ease-out 2; }
+.oo-new-alert ul { margin: 6px 0 0; padding-left: 18px; font-size: 14px; }
+.oo-new-link { padding: 0; border: 0; background: none; color: var(--ink); font-weight: 700; text-decoration: underline; cursor: pointer; font: inherit; }
+@keyframes oo-pulse { 0% { box-shadow: 0 0 0 0 rgba(225, 29, 42, .35); } 100% { box-shadow: 0 0 0 12px rgba(225, 29, 42, 0); } }
+@media (max-width: 640px) { .oo-new-alert { flex-direction: column; } .oo-alert-ctl { margin: 6px 0 0; } }
 /* ใบเสร็จ / ใบกำกับภาษี */
 .oo-docs { display: grid; gap: 4px; margin: 10px 0 6px; padding: 0; list-style: none; }
 .oo-doc { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-raised); }
