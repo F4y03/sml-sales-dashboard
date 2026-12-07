@@ -7,10 +7,12 @@ export function createAccessStore(path = ':memory:', env = {}) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive:true });
   const db = new DatabaseSync(path);
   db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
-  for (const file of ['001-access.sql','002-security.sql','003-product-images.sql','004-product-image-imports.sql','005-unmatched-product-images.sql','006-product-image-files.sql','007-marketplace.sql','008-marketplace-shops.sql','009-tiktok-api.sql','010-lazada-api.sql','011-shopee-api.sql','012-retention-runs.sql']) db.exec(readFileSync(new URL('../../migrations/'+file, import.meta.url), 'utf8'));
+  for (const file of ['001-access.sql','002-security.sql','003-product-images.sql','004-product-image-imports.sql','005-unmatched-product-images.sql','006-product-image-files.sql','007-marketplace.sql','008-marketplace-shops.sql','009-tiktok-api.sql','010-lazada-api.sql','011-shopee-api.sql','012-retention-runs.sql','013-order-docs.sql']) db.exec(readFileSync(new URL('../../migrations/'+file, import.meta.url), 'utf8'));
   // Per-user override: an 'all'-scope role (e.g. Admin) can be limited to assigned territories.
   // Per-account 2FA exemption (e.g. a marketplace app-review account); off for everyone unless set explicitly.
   // Fee breakdown per settlement row: JSON {fee type: positive amount deducted}; NULL = the source gave no breakdown.
+  // ยกเลิกเอกสารที่ส่งแล้ว (an e-mail cannot be recalled; the send is marked void, optionally with a notice to the customer).
+  for (const col of ['cancelled_at', 'cancelled_by', 'cancel_reason', 'cancel_notified']) if (!db.prepare("SELECT 1 FROM pragma_table_info('order_doc_sends') WHERE name=?").get(col)) db.exec(`ALTER TABLE order_doc_sends ADD COLUMN ${col} TEXT`);
   if (!db.prepare("SELECT 1 FROM pragma_table_info('marketplace_settlements') WHERE name='fee_detail'").get()) db.exec('ALTER TABLE marketplace_settlements ADD COLUMN fee_detail TEXT');
   // Shopee API only: {goods, refund, items:{sku: sales}} from get_escrow_detail, used to correct the order's sales/refund/status.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('marketplace_settlements') WHERE name='order_money'").get()) db.exec('ALTER TABLE marketplace_settlements ADD COLUMN order_money TEXT');

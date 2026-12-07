@@ -81,6 +81,22 @@
 .oo-note-type { font-weight: 700; color: var(--ink); }
 .oo-note p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.4; }
 .oo-notes-more { margin-top: 6px; }
+/* ใบเสร็จ / ใบกำกับภาษี */
+.oo-docs { display: grid; gap: 4px; margin: 10px 0 6px; padding: 0; list-style: none; }
+.oo-doc { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-raised); }
+.oo-doc-info { display: grid; flex: 1; min-width: 0; }
+.oo-doc-info a { color: var(--ink); font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.oo-doc-info small, .oo-doc-type { color: var(--muted); font-size: 11px; }
+.oo-doc-type { display: block; margin-top: 2px; }
+.oo-doc-send { border-bottom: 0; }
+.oo-warn { color: var(--warning); }
+.oo-doc-sends { display: grid; gap: 4px; margin: 4px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.oo-doc-send-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.oo-doc-send-head .mp-btn { min-height: 28px; padding: 2px 10px; font-size: 12px; }
+.oo-cancelled { text-decoration: line-through; }
+.oo-cancel-note { display: block; color: var(--negative); }
+.oo-cancel-form { padding: 6px 0; border-bottom: 0; }
+.oo-form label.oo-check { display: flex; flex-direction: row; align-items: center; gap: 6px; flex-basis: 100%; color: var(--ink); font-weight: 400; font-size: 13px; }
 .oo-error { margin: 0 0 8px; color: var(--negative); }
 .oo-confirm { width: min(440px, calc(100vw - 24px)); }
 .oo-confirm form { display: flex; flex-direction: column; }

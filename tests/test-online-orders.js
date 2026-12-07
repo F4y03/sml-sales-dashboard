@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import { mkdtempSync, rmSync, readdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { installAuth, hashPassword } from '../src/middleware/auth.js';
 import { createAccessStore } from '../src/models/accessStore.js';
 import { installAccess } from '../src/middleware/access.js';
@@ -15,7 +18,7 @@ const order = { id: 501, number: '501', status: 'processing', date_created_gmt: 
   payment_method_title: 'โอนผ่านธนาคาร', customer_note: 'ส่ง<b>ด่วน</b>', shipping_lines: [{ method_title: 'Kerry', total: '50' }],
   line_items: [{ name: 'ลำโพง', sku: 'SPK-1', quantity: 2, price: 620, subtotal: '1240', total: '1240', image: { src: 'https://proplusaudio.com/a.jpg' }, meta_data: [{ key: 'สี', value: 'ดำ', display_key: 'สี', display_value: 'ดำ' }, { key: '_hidden', value: 'x' }] }] };
 
-async function fixture(t) {
+async function fixture(t, { mailer } = {}) {
   const env = { AUTH_USERNAME: 'root', AUTH_PASSWORD_HASH: await hashPassword('fixture-password-123'), AUTH_COOKIE_SECURE: 'false', AUTH_REQUIRE_2FA: 'false' };
   const calls = [];
   const fetchImpl = async (url, init) => {
@@ -31,7 +34,9 @@ async function fixture(t) {
   app.use(express.json());
   const auth = installAuth(app, env, store);
   installAccess(app);
-  installOnlineOrders(app, store, auth.audit, { env: { WC_KEY: 'ck_fixture', WC_SECRET: SECRET }, fetchImpl });
+  const docsDir = mkdtempSync(join(tmpdir(), 'order-docs-'));
+  t.after(() => rmSync(docsDir, { recursive: true, force: true }));
+  installOnlineOrders(app, store, auth.audit, { env: { WC_KEY: 'ck_fixture', WC_SECRET: SECRET }, fetchImpl, docsDir, mailer: mailer || { configured: () => false, send: async () => { throw new Error('no'); } } });
   for (const p of ['/online-orders.html', '/order-permissions.html']) app.get(p, (_req, res) => res.send('page'));
   const server = app.listen(0, '127.0.0.1'); await new Promise(r => server.once('listening', r));
   const base = 'http://127.0.0.1:' + server.address().port;
@@ -40,7 +45,8 @@ async function fixture(t) {
   const login = async username => { const r = await request('/api/auth/login', '', 'POST', { username, password: 'fixture-password-123' }); return r.headers.get('set-cookie')?.split(';')[0] || ''; };
   const users = createUserService(store, auth.audit), root = loadUser(store, 1);
   const create = (username, role) => users.save(root, null, { username, full_name: username, role, is_active: true, password: 'fixture-password-123', territoryIds: [], additionalPermissions: [] }, 'test');
-  return { request, login, create, calls };
+  const upload = (cookie, type, name, bytes) => fetch(base + '/api/online-orders/501/docs', { method: 'POST', headers: { cookie, 'Content-Type': type, 'X-File-Name': encodeURIComponent(name), 'X-PRPlus-Request': '1' }, body: bytes });
+  return { request, login, create, calls, upload, docsDir };
 }
 
 test('order menu: 403 without permission, admin can view/update, Super Admin grants view-only per user and it is logged', async t => {
@@ -175,4 +181,83 @@ test('ตรวจการชำระเงิน: verify queue, slip links, c
   assert.deepEqual(findSlips({ meta_data: [{ key: '_payment_slip', value: 'https://proplusaudio.com/wp-content/uploads/slip-1.jpg' }, { key: 'color', value: 'https://x.com/a.jpg' }, { key: '_slip', value: 'http://insecure/a.png' }] },
     [{ note: 'แนบสลิป <a href="https://proplusaudio.com/u/s2.png">ดู</a>' }]),
   ['https://proplusaudio.com/wp-content/uploads/slip-1.jpg', 'https://proplusaudio.com/u/s2.png']);
+});
+
+test('ขอใบกำกับภาษี: tab lists requested orders, admin uploads PDF/JPG/PNG, sends them by e-mail; view-only cannot', async t => {
+  order.meta_data = [{ key: '_pp_doc_type', value: 'both' }, { key: '_pp_doc_entity', value: 'company' }, { key: '_pp_doc_name', value: 'บริษัท ทดสอบ จำกัด' },
+    { key: '_pp_doc_taxid', value: '0105555555555' }, { key: '_pp_doc_branch', value: 'สำนักงานใหญ่' }, { key: '_pp_doc_addr', value: 'new' }, { key: '_pp_doc_address', value: '9 ถนนพระราม 2' }];
+  t.after(() => { delete order.meta_data; });
+  const mails = [];
+  let ready = false;
+  const f = await fixture(t, { mailer: { configured: () => ready, send: async m => { mails.push(m); return { messageId: 'x' }; } } });
+  const viewer = await f.create('viewer2', 'sales');
+  const root = await f.login('root');
+  await f.request('/api/admin/order-permissions/' + viewer.id, root, 'PUT', { level: 'view' });
+  const viewerC = await f.login('viewer2');
+
+  const list = await (await f.request('/api/online-orders?status=taxdocs', root)).json();
+  assert.equal(list.total, 1);
+  assert.equal(list.orders[0].taxDocType, 'ใบเสร็จรับเงิน + ใบกำกับภาษี');
+  assert.deepEqual(list.orders[0].docs, { files: 0, unsent: 0, sent: false });
+  const detail = await (await f.request('/api/online-orders/501', root)).json();
+  assert.equal(detail.order.taxDoc.taxId, '0105555555555');
+  assert.deepEqual(detail.order.taxDoc.address, ['9 ถนนพระราม 2']);
+  assert.equal(detail.docs.mailReady, false);
+
+  const pdf = Buffer.from('%PDF-1.4\n% test\n');
+  // wrong type / disguised file / view-only user / missing CSRF header are refused
+  assert.equal((await f.upload(root, 'text/plain', 'a.txt', Buffer.from('hi'))).status, 415);
+  assert.equal((await f.upload(root, 'application/pdf', 'fake.pdf', Buffer.from('<html>'))).status, 400);
+  assert.equal((await f.upload(viewerC, 'application/pdf', 'v.pdf', pdf)).status, 403);
+  const up = await f.upload(root, 'application/pdf', '../ใบกำกับภาษี #501.pdf', pdf);
+  assert.equal(up.status, 201);
+  const docs = await up.json();
+  assert.equal(docs.files.length, 1);
+  assert.equal(docs.files[0].name, '..ใบกำกับภาษี #501.pdf');
+  assert.equal(readdirSync(join(f.docsDir, '501')).length, 1);
+  // viewers may open the file but not delete it
+  const file = await f.request('/api/online-orders/501/docs/' + docs.files[0].id, viewerC);
+  assert.equal(file.status, 200);
+  assert.equal(file.headers.get('content-type'), 'application/pdf');
+  assert.equal((await f.request('/api/online-orders/501/docs/' + docs.files[0].id, viewerC, 'DELETE')).status, 403);
+
+  // SMTP not configured → 503, nothing sent
+  assert.equal((await f.request('/api/online-orders/501/docs/send', root, 'POST', {})).status, 503);
+  ready = true;
+  assert.equal((await f.request('/api/online-orders/501/docs/send', viewerC, 'POST', {})).status, 403);
+  assert.equal((await f.request('/api/online-orders/501/docs/send', root, 'POST', { email: 'not-an-email' })).status, 400);
+  const sent = await f.request('/api/online-orders/501/docs/send', root, 'POST', { message: 'ขอบคุณครับ' });
+  assert.equal(sent.status, 200);
+  assert.equal(mails.length, 1);
+  assert.equal(mails[0].to, 'a@example.com');
+  assert.match(mails[0].subject, /#501/);
+  assert.match(mails[0].text, /เลขที่คำสั่งซื้อ: #501/);
+  assert.match(mails[0].text, /0105555555555/);
+  assert.equal(mails[0].attachments.length, 1);
+  assert.ok(mails[0].attachments[0].content.equals(pdf));
+  assert.match(mails[0].text, /ขอบคุณครับ/);
+  const after = await sent.json();
+  assert.equal(after.sends.length, 1);
+  assert.ok(after.files[0].sentAt);
+  assert.ok(f.calls.some(c => c.method === 'POST' && c.url.endsWith('/orders/501/notes') && JSON.parse(c.body).customer_note === false && JSON.parse(c.body).note.includes('a@example.com')));
+  assert.equal((await (await f.request('/api/online-orders?status=taxdocs', root)).json()).orders[0].docs.sent, true);
+  // cancel: reason required, view-only refused, notice e-mail to the same address, state back to not sent
+  const sendId = after.sends[0].id;
+  assert.equal((await f.request(`/api/online-orders/501/docs/sends/${sendId}/cancel`, root, 'POST', {})).status, 400);
+  assert.equal((await f.request(`/api/online-orders/501/docs/sends/${sendId}/cancel`, viewerC, 'POST', { reason: 'x' })).status, 403);
+  const cancelled = await f.request(`/api/online-orders/501/docs/sends/${sendId}/cancel`, root, 'POST', { reason: 'ชื่อบริษัทผิด', notify: true });
+  assert.equal(cancelled.status, 200);
+  assert.equal(mails.length, 2);
+  assert.equal(mails[1].to, 'a@example.com');
+  assert.match(mails[1].subject, /แจ้งยกเลิก.*#501/);
+  assert.match(mails[1].text, /ชื่อบริษัทผิด/);
+  const c = await cancelled.json();
+  assert.ok(c.sends[0].cancelledAt);
+  assert.equal(c.sends[0].cancelNotified, true);
+  assert.equal(c.files[0].sentAt, null);
+  assert.equal((await f.request(`/api/online-orders/501/docs/sends/${sendId}/cancel`, root, 'POST', { reason: 'again' })).status, 400);
+  assert.equal((await (await f.request('/api/online-orders?status=taxdocs', root)).json()).orders[0].docs.sent, false);
+  // delete removes the stored file
+  assert.equal((await f.request('/api/online-orders/501/docs/' + docs.files[0].id, root, 'DELETE')).status, 200);
+  assert.equal(readdirSync(join(f.docsDir, '501')).length, 0);
 });

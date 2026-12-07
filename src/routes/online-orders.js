@@ -7,6 +7,8 @@ import { requirePermission, requireSuperAdmin, canViewOrders } from '../middlewa
 import { hasPermission } from '../services/permissionService.js';
 import { createWooClient, WooError } from '../services/wooCommerceApi.js';
 import { buildWooAccountingWorkbook } from '../services/wooAccounting.js';
+import { createMailer } from '../services/mailer.js';
+import { installOrderDocs, taxDocRequest } from './online-order-docs.js';
 
 const STATUSES = ['pending', 'processing', 'on-hold', 'completed', 'cancelled', 'refunded', 'failed'];
 const LEVELS = ['none', 'view', 'update'];
@@ -59,6 +61,8 @@ export function detailOrder(o) {
     fromBank: ppMeta(o, '_pp_from_bank'), fromAccName: ppMeta(o, '_pp_from_acc_name'), fromAccNo: ppMeta(o, '_pp_from_acc_no'),
     customerNote: plain(o.customer_note),
     billing: { name: fullName(o.billing), phone: o.billing?.phone || '', email: o.billing?.email || '', lines: addressLines(o.billing) },
+    // ขอใบเสร็จ / ใบกำกับภาษี (website checkout form); null = not requested
+    taxDoc: taxDocRequest(o, addressLines(o.billing)),
     shipping: { name: fullName(o.shipping) || fullName(o.billing), phone: o.shipping?.phone || o.billing?.phone || '', lines: addressLines(o.shipping).length ? addressLines(o.shipping) : addressLines(o.billing) },
     shippingMethods: (o.shipping_lines || []).map(l => ({ title: plain(l.method_title), total: num(l.total) })),
     fees: (o.fee_lines || []).map(l => ({ name: plain(l.name), total: num(l.total) })),
@@ -86,7 +90,7 @@ export function findSlips(order, notes = []) {
 }
 const mapNote = n => ({ id: n.id, author: n.author || '', date: gmt(n.date_created_gmt), note: plain(n.note), customerNote: Boolean(n.customer_note) });
 
-export function installOnlineOrders(app, store, audit, { env = process.env, fetchImpl } = {}) {
+export function installOnlineOrders(app, store, audit, { env = process.env, fetchImpl, mailer = createMailer(env), docsDir } = {}) {
   const woo = createWooClient(env, fetchImpl);
   const handle = fn => async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -99,6 +103,9 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
   };
   const bad = message => Object.assign(new Error(message), { status: 400, publicMessage: message });
   const canUpdate = user => hasPermission(user, 'orders_update');
+  const docs = installOrderDocs(app, store, audit, { woo, mailer, handle, bad, orderId, ...(docsDir ? { dir: docsDir } : {}),
+    shop: { name: text(env.MAIL_SHOP_NAME, 120) || 'Pro Plus Audio', phone: text(env.WC_SENDER_PHONE, 40) || '02-328-2082',
+      company: text(env.MAIL_COMPANY_NAME, 120) || 'บริษัท สหคุณอินเตอร์เทรด จำกัด', website: 'www.proplusaudio.com' } });
   // All processing orders (up to 1,000), used to split them into "not yet checked" vs "ready to ship".
   async function processingOrders(query = {}) {
     const out = [];
@@ -144,7 +151,7 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
     // 'verify' = ตรวจชำระ queue: waiting for payment or for the slip to be checked.
     // Tab groups: verify = ตรวจชำระ, closed = ยกเลิก/คืนเงิน/ชำระไม่สำเร็จ.
     const GROUPS = { verify: 'on-hold,pending', closed: 'cancelled,refunded,failed' };
-    const status = req.query.status === 'any' || GROUPS[req.query.status] ? req.query.status : STATUSES.includes(req.query.status) ? req.query.status : 'processing';
+    const status = ['any', 'taxdocs'].includes(req.query.status) || GROUPS[req.query.status] ? req.query.status : STATUSES.includes(req.query.status) ? req.query.status : 'processing';
     const page = Math.min(1000, Math.max(1, Number.parseInt(req.query.page, 10) || 1));
     const perPage = Math.min(100, Math.max(10, Number.parseInt(req.query.per_page, 10) || 50));
     const search = text(req.query.q, 80);
@@ -154,6 +161,23 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
     if (start && end < start) throw bad('ช่วงวันที่ไม่ถูกต้อง');
     const product = orderId(req.query.product);
     const filters = { search, after: start ? start + 'T00:00:00' : undefined, before: end ? end + 'T23:59:59' : undefined, product: product || undefined };
+    if (status === 'taxdocs') {
+      // ขอใบกำกับภาษี: WooCommerce cannot filter by meta, so scan the latest 500 orders for a checkout document
+      // request (cancelled / failed orders left out). Not-yet-sent first, then newest.
+      const all = [];
+      for (let p = 1; p <= 5; p++) {
+        const r = await woo.wc('orders', { query: { status: 'any', per_page: 100, page: p, orderby: 'date', order: 'desc', ...filters,
+          _fields: 'id,number,status,date_created_gmt,total,currency,billing,shipping,payment_method,payment_method_title,line_items,customer_note,meta_data' } });
+        all.push(...(r.data || []));
+        if (p >= (r.totalPages || 1)) break;
+      }
+      const rows = all.filter(o => !['cancelled', 'failed', 'checkout-draft'].includes(o.status) && taxDocRequest(o));
+      const states = docs.docStates(rows.map(o => o.id));
+      rows.sort((a, b) => Number(states.get(a.id).sent) - Number(states.get(b.id).sent) || String(b.date_created_gmt).localeCompare(String(a.date_created_gmt)));
+      const total = rows.length, totalPages = Math.max(1, Math.ceil(total / perPage));
+      return res.json({ status, page, perPage, search, start, end, product, total, totalPages,
+        orders: rows.slice((page - 1) * perPage, page * perPage).map(o => ({ ...summarizeOrder(o), taxDocType: taxDocRequest(o).typeLabel, docs: states.get(o.id) })) });
+    }
     if (status === 'verify' || status === 'processing') {
       // Split processing orders by needsVerify, then page in memory.
       const proc = await processingOrders(filters);
@@ -250,7 +274,7 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
     if (!id) throw bad('เลขออเดอร์ไม่ถูกต้อง');
     const [order, notes, seed] = await Promise.all([woo.wc(`orders/${id}`), woo.wc(`orders/${id}/notes`, { query: { type: 'any' } }), seedLogs(id)]);
     const slips = [...seed.map(s => `/api/online-orders/${id}/slip/${s.id}`), ...findSlips(order.data, notes.data || [])].slice(0, 6);
-    res.json({ order: { ...detailOrder(order.data), slips, confirmations: seed.map(seedConfirmation) }, notes: (notes.data || []).map(mapNote), canUpdate: canUpdate(req.auth) });
+    res.json({ order: { ...detailOrder(order.data), slips, confirmations: seed.map(seedConfirmation) }, notes: (notes.data || []).map(mapNote), canUpdate: canUpdate(req.auth), docs: docs.docsOf(id) });
   }));
 
   // Seed Confirm slips, via the "PRPLUS Dashboard – slip" Code Snippet on the website (wc/v3/prplus-slips/<order>).

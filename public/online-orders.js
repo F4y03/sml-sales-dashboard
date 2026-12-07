@@ -18,7 +18,12 @@
     completed: ['สำเร็จ / ส่งแล้ว', 'green'], cancelled: ['ยกเลิก', 'neutral'], refunded: ['คืนเงิน', 'red'],
     failed: ['ชำระไม่สำเร็จ', 'red'], 'checkout-draft': ['ร่าง', 'neutral'],
   };
-  const TAB_LABEL = { verify: 'ตรวจชำระ', processing: 'รอจัดส่ง', completed: 'ส่งแล้ว', closed: 'ยกเลิก/คืนเงิน', any: 'ทั้งหมด' };
+  const TAB_LABEL = { verify: 'ตรวจชำระ', processing: 'รอจัดส่ง', completed: 'ส่งแล้ว', closed: 'ยกเลิก/คืนเงิน', any: 'ทั้งหมด', taxdocs: 'ขอใบกำกับภาษี' };
+  // ขอใบกำกับภาษี tab: where the documents of an order stand.
+  const docBadge = d => {
+    const [label, tone] = d?.sent ? (d.unsent ? [`ส่งแล้ว · มีไฟล์ใหม่ ${d.unsent}`, 'gold'] : ['ส่งเอกสารแล้ว', 'green']) : d?.files ? [`อัปโหลดแล้ว ${d.files} ไฟล์ · ยังไม่ส่ง`, 'blue'] : ['รอทำเอกสาร', 'gold'];
+    const b = el('span', 'oo-badge', label); b.dataset.tone = tone; return b;
+  };
   // Single WooCommerce statuses (e.g. from a ยอดขายเว็บไซต์ chart link) open the tab that contains them.
   const TAB_OF = { pending: 'verify', 'on-hold': 'verify', processing: 'processing', completed: 'completed', cancelled: 'closed', refunded: 'closed', failed: 'closed', 'checkout-draft': 'any' };
   const CARRIERS = ['Kerry Express', 'Flash Express', 'J&T Express', 'ไปรษณีย์ไทย (EMS)', 'ไปรษณีย์ไทย (ลงทะเบียน)', 'Best Express', 'Ninja Van', 'DHL eCommerce', 'SCG Express', 'Nim Express', 'Lalamove', 'ขนส่งของร้านเอง'];
@@ -159,7 +164,7 @@
     if (!data.orders.length) {
       $('orders-wrap').hidden = true; $('pager').hidden = true;
       stateEl.hidden = false; stateEl.removeAttribute('data-state');
-      stateEl.textContent = state.search ? 'ไม่พบออเดอร์ที่ตรงกับคำค้นหา' : 'ไม่มีออเดอร์ในสถานะนี้';
+      stateEl.textContent = state.search ? 'ไม่พบออเดอร์ที่ตรงกับคำค้นหา' : state.status === 'taxdocs' ? 'ยังไม่มีลูกค้าขอใบเสร็จ / ใบกำกับภาษี (ดูจาก 500 ออเดอร์ล่าสุด)' : 'ไม่มีออเดอร์ในสถานะนี้';
       return;
     }
     stateEl.hidden = true;
@@ -177,7 +182,9 @@
       const cust = el('td', 'oo-cust');
       cust.append(el('span', '', o.customer));
       if (o.phone) cust.append(el('small', '', o.phone));
-      const st = el('td'); st.append(o.needsVerify && o.status === 'processing' ? verifyBadge() : badge(o.status));
+      const st = el('td');
+      if (o.docs) { st.append(docBadge(o.docs), el('small', 'oo-doc-type', o.taxDocType || '')); }
+      else st.append(o.needsVerify && o.status === 'processing' ? verifyBadge() : badge(o.status));
       tr.append(no, date, cust, el('td', 'num', money(o.total)), el('td', 'oo-pay', o.paymentMethod || '—'), st);
       const open = () => openOrder(o.id);
       tr.addEventListener('click', open);
@@ -282,6 +289,9 @@
     // ตรวจการชำระเงิน: shown first while the order waits for payment / slip check.
     if (o.needsVerify) parts.splice(o.customerNote ? 1 : 0, 0, paymentCheck(o, canUpdate));
     parts.push(section('การชำระเงิน', pay));
+    // ใบเสร็จ / ใบกำกับภาษี: first when opened from the ขอใบกำกับภาษี tab.
+    const docSec = docsSection(o, current.docs || { files: [], sends: [] }, canUpdate);
+    if (state.status === 'taxdocs') parts.splice(o.customerNote ? 1 : 0, 0, docSec); else parts.push(docSec);
 
     // Actions
     const printRow = el('div', 'oo-actions');
@@ -318,6 +328,161 @@
     }
     parts.push(section('โน้ตของออเดอร์', ...noteParts));
     body.replaceChildren(...parts);
+  }
+
+  // ---------- ใบเสร็จ / ใบกำกับภาษี: upload the files, then e-mail them to the customer (server sends over SMTP).
+  const DOC_TYPES = ['application/pdf', 'image/jpeg', 'image/png'];
+  const fileSize = n => (n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(n / 1024)) + ' KB');
+  async function uploadDoc(orderId, file) {
+    let response;
+    try {
+      response = await fetch(`/api/online-orders/${orderId}/docs`, { method: 'POST', cache: 'no-store', body: file,
+        headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name), 'X-PRPlus-Request': '1' } });
+    } catch { throw new Error('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ'); }
+    let data = null;
+    try { data = await response.json(); } catch {}
+    if (!response.ok) throw new Error(data?.error || 'อัปโหลดไม่สำเร็จ');
+    return data;
+  }
+
+  function docsSection(o, docs, canUpdate, errorText = '') {
+    const sec = el('section', 'od-card oo-sec oo-docs-sec');
+    sec.append(el('h3', 'od-h', '🧾 ใบเสร็จ / ใบกำกับภาษี'));
+    const rerender = (next, err = '') => { current.docs = next; sec.replaceWith(docsSection(o, next, canUpdate, err)); };
+    const r = o.taxDoc;
+    if (r) {
+      const info = el('div', 'od-money');
+      info.append(line('เอกสารที่ขอ', r.typeLabel));
+      if (r.entityLabel) info.append(line('ในนาม', r.entityLabel));
+      if (r.name) info.append(line('ชื่อ', r.name));
+      if (r.taxId) info.append(line('เลขผู้เสียภาษี', r.taxId));
+      if (r.branch) info.append(line('สาขา', r.branch));
+      if (r.address?.length) info.append(line('ที่อยู่', r.address.join(' ')));
+      sec.append(info);
+    } else sec.append(el('p', 'od-note', 'ลูกค้าไม่ได้ขอเอกสารตอนสั่งซื้อ — แนบส่งได้ถ้าลูกค้าขอทางช่องทางอื่น'));
+
+    const msg = formStatus();
+    if (errorText) { msg.dataset.state = 'error'; msg.textContent = errorText; }
+    // Files
+    const list = el('ul', 'oo-docs');
+    if (!docs.files.length) list.append(el('li', 'mp-muted', 'ยังไม่มีไฟล์'));
+    for (const f of docs.files) {
+      const li = el('li', 'oo-doc');
+      const a = el('a', '', (f.mime === 'application/pdf' ? '📄 ' : '🖼 ') + f.name);
+      a.href = `/api/online-orders/${o.id}/docs/${f.id}`; a.target = '_blank'; a.rel = 'noopener';
+      const meta = el('small', '', `${fileSize(f.size)} · ${f.uploadedBy} · ${thaiDateTime(f.uploadedAt)}`);
+      const info = el('div', 'oo-doc-info'); info.append(a, meta);
+      li.append(info);
+      if (f.sentAt) { const b = el('span', 'oo-badge', 'ส่งแล้ว'); b.dataset.tone = 'green'; li.append(b); }
+      if (canUpdate) {
+        const del = el('button', 'mp-btn mp-btn-sm', 'ลบ'); del.type = 'button';
+        del.addEventListener('click', async () => {
+          if (!(await confirmChange(`ลบไฟล์ "${f.name}"?`))) return;
+          del.disabled = true;
+          try { rerender(await api(`/api/online-orders/${o.id}/docs/${f.id}`, { method: 'DELETE' })); }
+          catch (error) { del.disabled = false; msg.dataset.state = 'error'; msg.textContent = 'ลบไม่สำเร็จ: ' + error.message; }
+        });
+        li.append(del);
+      }
+      list.append(li);
+    }
+    sec.append(list);
+
+    if (canUpdate) {
+      const input = el('input'); input.type = 'file'; input.multiple = true; input.accept = '.pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png'; input.hidden = true;
+      const up = el('button', 'mp-btn mp-btn-sm', '＋ อัปโหลดไฟล์ (PDF / JPG / PNG)'); up.type = 'button';
+      up.addEventListener('click', () => input.click());
+      input.addEventListener('change', async () => {
+        const chosen = [...input.files];
+        input.value = '';
+        const badFile = chosen.find(f => !DOC_TYPES.includes(f.type) || f.size > 10 * 1048576);
+        if (badFile) { msg.dataset.state = 'error'; msg.textContent = `"${badFile.name}" ใช้ไม่ได้ — รองรับเฉพาะ PDF / JPG / PNG ขนาดไม่เกิน 10 MB`; return; }
+        up.disabled = true;
+        let next = null;
+        try {
+          for (const [i, f] of chosen.entries()) { msg.dataset.state = ''; msg.textContent = `กำลังอัปโหลด ${i + 1}/${chosen.length}: ${f.name}`; next = await uploadDoc(o.id, f); }
+          rerender(next);
+        } catch (error) {
+          // Files uploaded before the failure stay listed; the error stays visible.
+          const text = 'อัปโหลดไม่สำเร็จ: ' + error.message;
+          if (next) rerender(next, text); else { up.disabled = false; msg.dataset.state = 'error'; msg.textContent = text; }
+        }
+      });
+      const row = el('div', 'oo-actions'); row.append(up, input);
+      sec.append(row);
+
+      // Send
+      const form = el('form', 'oo-form oo-doc-send');
+      const email = el('input', 'mp-input'); email.type = 'email'; email.required = true; email.maxLength = 120; email.value = o.billing.email || ''; email.autocomplete = 'off';
+      const l1 = el('label', '', 'อีเมลลูกค้า'); l1.append(email);
+      const note = el('textarea', 'mp-input'); note.rows = 2; note.maxLength = 1000; note.placeholder = 'ข้อความถึงลูกค้า (ไม่บังคับ)';
+      const l2 = el('label', 'oo-wide', 'ข้อความเพิ่มเติม'); l2.append(note);
+      const n = docs.files.length;
+      const send = el('button', 'mp-btn mp-btn-sm mp-btn-primary', n ? `📧 ส่งอีเมลถึงลูกค้า (${n} ไฟล์)` : '📧 ส่งอีเมลถึงลูกค้า'); send.type = 'submit';
+      send.disabled = !n || !docs.mailReady;
+      form.append(l1, l2, send);
+      if (!docs.mailReady) form.append(el('small', 'oo-hint oo-warn', 'ยังไม่ได้ตั้งค่าอีเมลผู้ส่ง (SMTP) ของ Dashboard — อัปโหลดไฟล์เก็บไว้ได้ แต่ยังส่งอีเมลไม่ได้'));
+      else if (!n) form.append(el('small', 'oo-hint', 'อัปโหลดไฟล์ก่อน แล้วจึงกดส่ง ไฟล์ทั้งหมดจะแนบไปในอีเมลฉบับเดียว'));
+      form.addEventListener('submit', async e => {
+        e.preventDefault();
+        const to = email.value.trim();
+        const ok = await confirmChange(`ส่งอีเมลพร้อมไฟล์แนบ ${n} ไฟล์\nถึง ${to}\nของออเดอร์ #${o.number}?\n\n${docs.files.map(f => '• ' + f.name).join('\n')}`);
+        if (!ok) return;
+        setBusy(form, true); msg.dataset.state = ''; msg.textContent = 'กำลังส่งอีเมล…';
+        try {
+          await api(`/api/online-orders/${o.id}/docs/send`, { method: 'POST', body: { email: to, message: note.value.trim() } });
+          await refreshNotes(); // reloads docs + the internal note the server added
+          renderDetail();
+          if (state.status === 'taxdocs') loadOrders({ quiet: true });
+        } catch (error) { setBusy(form, false); msg.dataset.state = 'error'; msg.textContent = 'ส่งไม่สำเร็จ: ' + error.message; }
+      });
+      sec.append(form);
+    }
+    sec.append(msg);
+
+    // History
+    if (docs.sends.length) {
+      const hist = el('ul', 'oo-doc-sends');
+      for (const s of docs.sends) {
+        const li = el('li', 'oo-doc-send-row');
+        const head = el('div', 'oo-doc-send-head');
+        head.append(el('span', s.cancelledAt ? 'oo-cancelled' : '', `${s.cancelledAt ? '🚫' : '✅'} ส่งถึง ${s.email} · ${s.files.length} ไฟล์ · ${thaiDateTime(s.sentAt)} · โดย ${s.sentBy}`));
+        li.append(head);
+        if (s.cancelledAt) {
+          li.append(el('small', 'oo-cancel-note', `ยกเลิกแล้ว ${thaiDateTime(s.cancelledAt)} โดย ${s.cancelledBy} · เหตุผล: ${s.cancelReason}${s.cancelNotified ? ' · แจ้งลูกค้าทางอีเมลแล้ว' : ' · ไม่ได้แจ้งลูกค้า'}`));
+        } else if (canUpdate) {
+          const btn = el('button', 'mp-btn mp-btn-sm', 'ยกเลิก'); btn.type = 'button';
+          head.append(btn);
+          btn.addEventListener('click', () => {
+            btn.hidden = true;
+            const form = el('form', 'oo-form oo-cancel-form');
+            const reason = el('input', 'mp-input'); reason.required = true; reason.maxLength = 500; reason.placeholder = 'เช่น ชื่อบริษัทในเอกสารผิด';
+            const l1 = el('label', 'oo-wide', 'เหตุผลที่ยกเลิก'); l1.append(reason);
+            const notify = el('input'); notify.type = 'checkbox'; notify.checked = true;
+            const l2 = el('label', 'oo-check'); l2.append(notify, document.createTextNode(' ส่งอีเมลแจ้งลูกค้าว่าให้งดใช้เอกสารฉบับนี้'));
+            const ok = el('button', 'mp-btn mp-btn-sm mp-btn-primary', 'ยืนยันยกเลิก'); ok.type = 'submit';
+            const no = el('button', 'mp-btn mp-btn-sm', 'ไม่ยกเลิก'); no.type = 'button';
+            no.addEventListener('click', () => { form.remove(); btn.hidden = false; });
+            const st = formStatus();
+            form.append(l1, l2, ok, no, st);
+            form.addEventListener('submit', async e => {
+              e.preventDefault();
+              setBusy(form, true); st.dataset.state = ''; st.textContent = notify.checked ? 'กำลังส่งอีเมลแจ้งยกเลิก…' : 'กำลังบันทึก…';
+              try {
+                await api(`/api/online-orders/${o.id}/docs/sends/${s.id}/cancel`, { method: 'POST', body: { reason: reason.value.trim(), notify: notify.checked } });
+                await refreshNotes(); renderDetail();
+                if (state.status === 'taxdocs') loadOrders({ quiet: true });
+              } catch (error) { setBusy(form, false); st.dataset.state = 'error'; st.textContent = 'ยกเลิกไม่สำเร็จ: ' + error.message; }
+            });
+            li.append(form);
+            reason.focus();
+          });
+        }
+        hist.append(li);
+      }
+      sec.append(el('p', 'od-note', 'ประวัติการส่ง'), hist);
+    }
+    return sec;
   }
 
   function paymentCheck(o, canUpdate) {

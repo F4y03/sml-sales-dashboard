@@ -18,8 +18,16 @@
 - เลขพัสดุ = โน้ต `customer_note: true` (ลูกค้าได้อีเมล); โน้ตทีม / Serial = `customer_note: false`
 - ส่งเลขพัสดุตอนออเดอร์เป็น `processing` (รอจัดส่ง) → เปลี่ยนเป็น `completed` ให้อัตโนมัติ (มี confirm + audit `via: tracking`); สถานะอื่นไม่แตะ; ถ้าเปลี่ยนสถานะพลาด โน้ตยังอยู่และแจ้งให้เปลี่ยนเอง
 
+## ขอใบกำกับภาษี (ใบเสร็จ / ใบกำกับภาษีทางอีเมล)
+- ลูกค้าขอตอน checkout บนเว็บ → meta `_pp_doc_type` (both/receipt/tax…), `_pp_doc_entity` (company/person), `_pp_doc_name`, `_pp_doc_taxid`, `_pp_doc_branch`, `_pp_doc_addr` (`new` = ใช้ `_pp_doc_address`, อื่นๆ = ที่อยู่ billing) — อ่านใน `taxDocRequest` (`src/routes/online-order-docs.js`)
+- แท็บ "🧾 ขอใบกำกับภาษี" (`status=taxdocs`): สแกน 500 ออเดอร์ล่าสุด (WooCommerce กรอง meta ไม่ได้) ตัด cancelled/failed; ยังไม่ส่งขึ้นก่อน
+- แอดมิน (`orders_update`) อัปโหลด PDF/JPG/PNG ≤ 10 MB, ≤ 10 ไฟล์/ออเดอร์ (ตรวจ magic bytes) → เก็บที่ `data/order-docs/<order>/` + ตาราง `order_doc_files`; ดูไฟล์ได้ทุกคนที่มีสิทธิ์ดูออเดอร์
+- กดส่ง → ไฟล์ทั้งหมดแนบในอีเมลฉบับเดียวผ่าน SMTP (`src/services/mailer.js`, env `SMTP_HOST/PORT/USER/PASS/FROM`, `SMTP_BCC`, `MAIL_SHOP_NAME`) ถึงอีเมล billing (แก้ได้) → บันทึก `order_doc_sends`, โน้ตภายในบนออเดอร์, log `orders.doc_upload|doc_delete|doc_send|doc_cancel`
+- ยกเลิกการส่ง (`POST /api/online-orders/:id/docs/sends/:send/cancel`, ต้องมีเหตุผล): อีเมลดึงคืนไม่ได้ — บันทึกว่ายกเลิก (คอลัมน์ `cancelled_*` ใน `order_doc_sends`) + (ถ้าติ๊ก) อีเมลแจ้งลูกค้าให้งดใช้เอกสาร + โน้ตภายใน; ไม่เหลือการส่งที่ใช้ได้ = ไฟล์กลับเป็น "ยังไม่ส่ง"
+- ไม่ตั้ง SMTP = อัปโหลดได้ แต่ส่งไม่ได้ (503 + ข้อความเตือนบนหน้า); ส่งพลาด = 502 ไม่บันทึกว่าส่งแล้ว
+
 ## ทดสอบ
-`node --test tests/test-online-orders.js` (fake fetch, ไม่เรียกเว็บจริง)
+`node --test tests/test-online-orders.js` (fake fetch + fake mailer, ไม่เรียกเว็บ/ส่งเมลจริง)
 
 # เว็บไซต์ (`/exec-sales.html`, เดิมชื่อ "ยอดขายผู้บริหาร")
 
