@@ -49,7 +49,7 @@ workspace.innerHTML = `
     <a href="customers.html" data-page="customers" aria-label="วิเคราะห์ลูกค้าและสินค้า">${workspaceIcon("customers")}<span class="workspace-link-copy"><strong>วิเคราะห์</strong><small>ลูกค้าและสินค้า</small></span></a>
     <a href="marketplace.html" data-page="marketplace">${workspaceIcon("marketplace")}ยอดขายออนไลน์</a>
     <a href="online-orders.html" data-page="online-orders">${workspaceIcon("orders")}จัดการออเดอร์ออนไลน์</a>
-    <a href="exec-sales.html" data-page="exec-sales">${workspaceIcon("website")}เว็บไซต์</a>
+    <a href="exec-sales.html" data-page="exec-sales">${workspaceIcon("website")}ยอดขายเว็บไซต์</a>
     <a href="consignment.html" data-page="consignment">${workspaceIcon("consignment")}รับ–เบิกสินค้าฝาก</a>
     <a href="products.html" data-page="products">${workspaceIcon("products")}เช็คราคา/สต๊อก</a>
     <a href="customer-stock.html" data-page="customer-stock">${workspaceIcon("customer-stock")}ลูกค้า &amp; สต็อก</a>

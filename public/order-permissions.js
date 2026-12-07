@@ -2,7 +2,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text != null) n.textContent = text; return n; };
-  const KIND = { orders: 'จัดการออเดอร์', exec_sales: 'เมนูเว็บไซต์' };
+  const KIND = { orders: 'จัดการออเดอร์', exec_sales: 'เมนูยอดขายเว็บไซต์' };
   const describe = (kind, v) => (kind === 'exec_sales' ? (v === true ? 'เห็น' : v === false ? 'ไม่เห็น' : '—') : LEVEL[v] || v || '—');
   const LEVEL = { none: 'ไม่เห็นเมนู', view: 'ดูออเดอร์อย่างเดียว', update: 'ดู + อัปเดตสถานะได้' };
   const thaiDateTime = iso => (iso ? new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' น.' : '—');
