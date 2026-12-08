@@ -486,6 +486,25 @@
     steps.append(
       step(isIssued, 'ทำเอกสารแล้ว', docs.issued ? `${docs.issued.docNo ? 'เลขที่ ' + docs.issued.docNo + ' · ' : ''}${docs.issued.issuedBy} · ${thaiDateTime(docs.issued.issuedAt)}` : isIssued ? 'มีไฟล์เอกสารแล้ว' : 'ยังไม่ได้ทำ'),
       step(live, 'ส่งให้ลูกค้าแล้ว', live ? `${live.channel || 'อีเมล'}${live.email ? ' · ' + live.email : ''} · ${live.sentBy} · ${thaiDateTime(live.sentAt)}` : 'ยังไม่ได้ส่ง'));
+    if (canUpdate) {
+      // ยกเลิกในกล่องสถานะ: ส่งแล้ว → ยกเลิกการส่งล่าสุด; ทำเอกสารแล้ว → ยกเลิกได้เมื่อยังไม่มีการส่ง
+      const xBtn = () => { const b = el('button', 'mp-btn mp-btn-sm oo-step-x', 'ยกเลิก'); b.type = 'button'; return b; };
+      if (live) {
+        const b = xBtn();
+        b.addEventListener('click', async () => {
+          const reason = prompt(`เหตุผลที่ยกเลิกการส่ง (${live.channel || 'อีเมล'})`, '');
+          if (reason === null) return;
+          if (!reason.trim()) { msg.dataset.state = 'error'; msg.textContent = 'กรุณาระบุเหตุผลที่ยกเลิก'; return; }
+          const notify = !live.channel && await confirmChange(`ส่งอีเมลแจ้ง ${live.email} ให้งดใช้เอกสารฉบับนี้ด้วยไหม?\n(กด "ยกเลิก" = ไม่แจ้งลูกค้า)`);
+          call(b, `/api/online-orders/${o.id}/docs/sends/${live.id}/cancel`, { method: 'POST', body: { reason: reason.trim(), notify } });
+        });
+        steps.children[1].append(b);
+      } else if (docs.issued) {
+        const b = xBtn();
+        b.addEventListener('click', async () => { if (await confirmChange('ยกเลิกสถานะ "ทำเอกสารแล้ว"?')) call(b, `/api/online-orders/${o.id}/docs/issued`, { method: 'DELETE' }); });
+        steps.children[0].append(b);
+      }
+    }
     sec.append(steps);
     if (canUpdate) {
       const acts = el('div', 'oo-actions');
@@ -496,10 +515,6 @@
           if (docNo === null) return;
           call(b, `/api/online-orders/${o.id}/docs/issued`, { method: 'POST', body: { docNo: docNo.trim() } });
         });
-        acts.append(b);
-      } else if (docs.issued && !live) {
-        const b = el('button', 'mp-btn mp-btn-sm', 'ยกเลิกสถานะทำเอกสาร'); b.type = 'button';
-        b.addEventListener('click', async () => { if (await confirmChange('ยกเลิกสถานะ "ทำเอกสารแล้ว"?')) call(b, `/api/online-orders/${o.id}/docs/issued`, { method: 'DELETE' }); });
         acts.append(b);
       }
       if (!live) {

@@ -250,3 +250,5 @@
 .oo-doc-step[data-done="1"] { border-color: var(--positive); }
 .oo-doc-step small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 .oo-manual-send { padding: 6px 0; border-bottom: 0; }
+.oo-doc-step { position: relative; }
+.oo-step-x { position: absolute; top: 6px; right: 8px; min-height: 26px; padding: 2px 10px; font-size: 12px; }
