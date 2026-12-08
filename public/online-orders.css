@@ -242,3 +242,6 @@
 @container (max-width: 620px) { .oo-evidence { grid-template-columns: 1fr; } }
 /* .oo-confirm ใช้ชื่อเดียวกับกล่องยืนยัน (width 440px) — ในกล่องแจ้งโอนให้กว้างตามคอลัมน์ */
 .oo-evidence .oo-confirm { width: auto; }
+
+.oo-copy { margin: 8px 0 4px; align-self: flex-start; }
+

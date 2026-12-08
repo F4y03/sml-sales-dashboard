@@ -453,6 +453,21 @@
       if (r.branch) info.append(line('สาขา', r.branch));
       if (r.address?.length) info.append(line('ที่อยู่', r.address.join(' ')));
       sec.append(info);
+      // คัดลอกข้อมูลออกเอกสาร (ชื่อ / เลขผู้เสียภาษี / สาขา / ที่อยู่) ไปวางในโปรแกรมออกใบกำกับภาษี
+      const copyText = [r.name && `ชื่อ: ${r.name}`, r.taxId && `เลขประจำตัวผู้เสียภาษี: ${r.taxId}`, r.branch && `สาขา: ${r.branch}`,
+        r.address?.length && `ที่อยู่: ${r.address.join(' ')}`].filter(Boolean).join('\n');
+      if (copyText) {
+        const copy = el('button', 'mp-btn mp-btn-sm oo-copy', '📋 คัดลอกข้อมูลใบกำกับภาษี');
+        copy.type = 'button';
+        copy.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(copyText);
+            copy.textContent = '✅ คัดลอกแล้ว';
+          } catch { copy.textContent = 'คัดลอกไม่สำเร็จ'; }
+          setTimeout(() => { copy.textContent = '📋 คัดลอกข้อมูลใบกำกับภาษี'; }, 2000);
+        });
+        sec.append(copy);
+      }
     } else sec.append(el('p', 'od-note', 'ลูกค้าไม่ได้ขอเอกสารตอนสั่งซื้อ — แนบส่งได้ถ้าลูกค้าขอทางช่องทางอื่น'));
 
     const msg = formStatus();
