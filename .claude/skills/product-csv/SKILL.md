@@ -38,7 +38,12 @@ File `test-results/products-bilingual_<date>_<name>.csv`, header as `products-bi
 - EN name = brand first + model + short type. Category (EN) = the pair already used for that TH category in that file.
 - EN description = same `<ul><li><strong>…</strong> …</li></ul>` bullets translated from the TH one — no extra specs.
 
-## Photos → WebP
+## Photos → brand background → WebP
+**Every photo must be on the brand podium background** (user rule) — never upload plain white photos for the website.
+- Backgrounds `data/brand-bg/` (u1 MITSUMI, u2 NEW POWER, u3 PRO PLUS, u4 BEST); brand from SML.
+- From the source PNG: `Add-Type -Path data\brand-bg\Comp6.cs -ReferencedAssemblies System.Drawing; [void][Comp6]::Run(src,bg,out.jpg,236)` (252 for white products). Name files `<code>-P<n>`. Build a contact sheet and look at every photo.
+- Then ffmpeg → `.webp` in the Drive folder → drive-ids → apply (or `swap-webp.mjs <old-manifest> <new-manifest> --apply` to replace photos already on the product, same order).
+- Photos that already have a designed background are never redone (see check-photos skill).
 1. Manifest JSON must be **UTF-8 without BOM** (Out-File adds a BOM → node JSON.parse fails). Use `[IO.File]::WriteAllText(..., (New-Object Text.UTF8Encoding $false))`.
 2. Prefer die-cut sets in `Y:\Graphics\Lim\PSD + PNG Die Cut Files\` (check file names: a "NEO-15" folder can hold NEO-12 files). Read the contact sheet before copying to Drive.
 3. After `apply.mjs --apply`, convert each rendered JPG next to it in the Drive folder:
