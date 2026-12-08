@@ -31,6 +31,7 @@ Copy this checklist into your reply and tick it off:
                    → Read the contact sheet, drop wrong/poster/box images, then copy <Root>\* into G:\My Drive\wed\product\Lim 2026
 - [ ] 4. Sync:     node tools/product-images/drive-ids.mjs <manifest> --save   (repeat until 100%)
 - [ ] 5. Apply:    node tools/product-images/apply.mjs <manifest> "<source label>"  then again with --apply
+- [ ] 5b. WebP:   website photos must be WebP — ffmpeg → drive-ids.mjs → swap-webp.mjs (see product-csv skill)
 - [ ] 6. Backup:   node --env-file=.env tools/product-images/backup.mjs  → backup.mjs --check → verify-files.mjs "<dest>"
 - [ ] 7. Re-run status.mjs; report before/after numbers, what was NOT done and why
 ```

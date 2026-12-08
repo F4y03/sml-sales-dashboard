@@ -1,0 +1,40 @@
+---
+name: product-csv
+description: Make a website product CSV (TH) for given models/prices — look up SML codes, write the Thai bullet description from Lim specs, render photos, convert them to WebP, upload to Drive and put #.webp links in the CSV. Use when the user says "ทำ csv", "ทำ csv ให้หน่อย", gives model names + prices, or Lim folders for a CSV.
+---
+
+# Website product CSV (ทำ csv)
+
+Rules in `AGENTS.md` always apply (SML read-only, never print `.env`, CSV description rules). Reply in Thai.
+Do the whole job in one go — photos and WebP included — the user should not have to ask twice.
+
+## Checklist
+```
+- [ ] 1. Codes:   read-only SML lookup (ic_inventory code/name_1 ilike %MODEL%) — use the 9xx main code, not ฝ consignment codes
+- [ ] 2. Specs:   Y:\Graphics\Lim first — catalogue JPEG pages "Illustrator Files\11_Catalogue 2026 Edit Ver\…\JPEG\*.jpg" (Read them), then manuals/brochures
+- [ ] 3. CSV:     test-results/products-TH_<date>_<name>.csv  (new file, UTF-8 with BOM)
+- [ ] 4. Photos:  product-images skill steps 2–5 (manifest → render.ps1 → copy to G: → drive-ids.mjs → apply.mjs --apply)
+- [ ] 5. WebP:    convert + swap (below) — photos on the website must be WebP
+- [ ] 6. Links:   fill the รูปภาพ column with the WebP ids, check no "#.jpg" is left
+- [ ] 7. Report:  table code / name / category / price / photo count; list blank fields and why
+```
+
+## CSV format
+Header (same as earlier exports):
+`"รหัสสินค้า","ชื่อสินค้า","หมวดหมู่","แบรนด์","ราคาปกติ (บาท)","น้ำหนัก (กก.)","ยาว (ซม.)","กว้าง (ซม.)","สูง (ซม.)","รายละเอียดสินค้า","รูปภาพ"`
+- ชื่อสินค้า = SML name_1. หมวดหมู่ = category of the most similar product already in the latest `test-results/products-TH_*.csv`.
+- ราคา = the price the user gave (SML price_0 may differ — mention it, don't change it).
+- รายละเอียดสินค้า = `<ul><li><strong>หัวข้อ</strong> ค่า</li>…</ul>`, Thai, only facts from the Lim source.
+- รูปภาพ = `https://lh3.googleusercontent.com/d/<id>#.webp` joined by `, `.
+- น้ำหนัก/ขนาด: only real values (catalogue, manual, box). `product-sheet/data/shipping-sizes.json` holds estimates — do not use unless the user agrees. Leave blank and say so.
+- Write with PowerShell `[IO.File]::WriteAllLines(path, lines, (New-Object Text.UTF8Encoding $true))`; verify with `Import-Csv -Encoding utf8`.
+
+## Photos → WebP
+1. Manifest JSON must be **UTF-8 without BOM** (Out-File adds a BOM → node JSON.parse fails). Use `[IO.File]::WriteAllText(..., (New-Object Text.UTF8Encoding $false))`.
+2. Prefer die-cut sets in `Y:\Graphics\Lim\PSD + PNG Die Cut Files\` (check file names: a "NEO-15" folder can hold NEO-12 files). Read the contact sheet before copying to Drive.
+3. After `apply.mjs --apply`, convert each rendered JPG next to it in the Drive folder:
+   `ffmpeg -loglevel error -y -i <out.jpg> -c:v libwebp -quality 85 <out.webp>` (ffmpeg is installed via winget; no cwebp/sharp).
+   Write `test-results/<name>-webp-manifest.json` = `[{ code, src: <jpg out>, out: <webp out> }]`.
+4. `node tools/product-images/drive-ids.mjs test-results/<name>-webp-manifest.json --save` — repeat (wait ~30 s) until 100 %.
+5. `node tools/product-images/swap-webp.mjs <jpg-manifest> <webp-manifest>` then `--apply` — swaps the JPG ids for WebP ids in the dashboard + image-overrides.json (same order) and adds them to `product-sheet/data/webp-ids.json` (backs up all three to `data/backups/`).
+6. Keep the JPG files on Drive (never delete). NAS backup (`backup.mjs`) is slow — offer it, don't run unasked.
