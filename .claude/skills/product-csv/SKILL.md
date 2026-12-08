@@ -29,6 +29,15 @@ Header (same as earlier exports):
 - น้ำหนัก/ขนาด: only real values (catalogue, manual, box). `product-sheet/data/shipping-sizes.json` holds estimates — do not use unless the user agrees. Leave blank and say so.
 - Write with PowerShell `[IO.File]::WriteAllLines(path, lines, (New-Object Text.UTF8Encoding $true))`; verify with `Import-Csv -Encoding utf8`.
 
+## Bilingual (ทั้งสองภาษา)
+The user wants **two separate files**: TH (above) + EN `test-results/products-EN_<date>_<name>.csv` with header
+`"SKU","Product Name","Category","Brand","Regular Price (THB)","Weight (kg)","Length (cm)","Width (cm)","Height (cm)","Description","Images"`
+(same as `products-EN_2026-12-03.csv`). A combined bilingual file is optional, only if asked:
+File `test-results/products-bilingual_<date>_<name>.csv`, header as `products-bilingual-ALL_2026-12-03.csv`:
+`"รหัสสินค้า / SKU","ชื่อสินค้า (TH)","Product Name (EN)","หมวดหมู่ (TH)","Category (EN)","แบรนด์ / Brand","ราคาปกติ (บาท) / Regular Price (THB)","น้ำหนัก (กก.) / Weight (kg)","ยาว (ซม.) / Length (cm)","กว้าง (ซม.) / Width (cm)","สูง (ซม.) / Height (cm)","รายละเอียดสินค้า (TH)","Product Description (EN)","รูปภาพ / Images"`
+- EN name = brand first + model + short type. Category (EN) = the pair already used for that TH category in that file.
+- EN description = same `<ul><li><strong>…</strong> …</li></ul>` bullets translated from the TH one — no extra specs.
+
 ## Photos → WebP
 1. Manifest JSON must be **UTF-8 without BOM** (Out-File adds a BOM → node JSON.parse fails). Use `[IO.File]::WriteAllText(..., (New-Object Text.UTF8Encoding $false))`.
 2. Prefer die-cut sets in `Y:\Graphics\Lim\PSD + PNG Die Cut Files\` (check file names: a "NEO-15" folder can hold NEO-12 files). Read the contact sheet before copying to Drive.
