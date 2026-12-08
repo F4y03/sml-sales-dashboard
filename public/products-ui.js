@@ -77,7 +77,7 @@ $("price-list-upload").onclick = async () => {
   try {
     const r = await fetch("/api/products/price-list", {
       method: "POST",
-      headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+      headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name), "X-PRPlus-Request": "1" },
       body: file,
     });
     const data = await r.json().catch(() => ({}));
