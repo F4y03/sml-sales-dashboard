@@ -46,7 +46,8 @@ const loadPriceList = () => fetch("/api/products/price-list/info", { cache: "no-
     const d = new Date(info.updatedAt);
     $("price-list-date").textContent =
       "อัปเดต " +
-      d.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
+      d.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" }) +
+      " " + d.toLocaleTimeString("th-TH", { hour: "2-digit", minute: "2-digit" }) + " น.";
     $("price-list-download").title = info.name;
     const box = $("price-list-sheets");
     box.replaceChildren(
