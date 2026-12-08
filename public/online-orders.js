@@ -21,7 +21,8 @@
   const TAB_LABEL = { verify: 'ตรวจชำระ', processing: 'รอจัดส่ง', completed: 'ส่งแล้ว', closed: 'ยกเลิก/คืนเงิน', any: 'ทั้งหมด', taxdocs: 'ขอใบกำกับภาษี' };
   // ขอใบกำกับภาษี tab: where the documents of an order stand.
   const docBadge = d => {
-    const [label, tone] = d?.sent ? (d.unsent ? [`ส่งแล้ว · มีไฟล์ใหม่ ${d.unsent}`, 'gold'] : ['ส่งเอกสารแล้ว', 'green']) : d?.files ? [`อัปโหลดแล้ว ${d.files} ไฟล์ · ยังไม่ส่ง`, 'blue'] : ['รอทำเอกสาร', 'gold'];
+    const [label, tone] = d?.sent ? (d.unsent ? [`ส่งแล้ว · มีไฟล์ใหม่ ${d.unsent}`, 'gold'] : [`ส่งเอกสารแล้ว · ${d.channel || 'อีเมล'}`, 'green'])
+      : d?.files ? [`อัปโหลดแล้ว ${d.files} ไฟล์ · ยังไม่ส่ง`, 'blue'] : d?.issued ? ['ทำเอกสารแล้ว · ยังไม่ส่ง', 'blue'] : ['รอทำเอกสาร', 'gold'];
     const b = el('span', 'oo-badge', label); b.dataset.tone = tone; return b;
   };
   // Single WooCommerce statuses (e.g. from a ยอดขายเว็บไซต์ chart link) open the tab that contains them.
@@ -472,6 +473,58 @@
 
     const msg = formStatus();
     if (errorText) { msg.dataset.state = 'error'; msg.textContent = errorText; }
+    const call = async (btn, path, opts) => {
+      btn.disabled = true; msg.dataset.state = ''; msg.textContent = 'กำลังบันทึก…';
+      try { await api(path, opts); await refreshNotes(); renderDetail(); if (state.status === 'taxdocs') loadOrders({ quiet: true }); }
+      catch (error) { btn.disabled = false; msg.dataset.state = 'error'; msg.textContent = 'บันทึกไม่สำเร็จ: ' + error.message; }
+    };
+    // สถานะเอกสาร: ① ทำเอกสาร ② ส่งให้ลูกค้า (อีเมลจาก Dashboard หรือช่องทางอื่น)
+    const live = docs.sends.find(s => !s.cancelledAt);
+    const steps = el('div', 'oo-doc-steps');
+    const step = (done, text, sub) => { const s = el('div', 'oo-doc-step'); s.dataset.done = done ? '1' : ''; s.append(el('strong', '', (done ? '✅ ' : '⏳ ') + text)); if (sub) s.append(el('small', '', sub)); return s; };
+    const isIssued = docs.issued || docs.files.length || live;
+    steps.append(
+      step(isIssued, 'ทำเอกสารแล้ว', docs.issued ? `${docs.issued.docNo ? 'เลขที่ ' + docs.issued.docNo + ' · ' : ''}${docs.issued.issuedBy} · ${thaiDateTime(docs.issued.issuedAt)}` : isIssued ? 'มีไฟล์เอกสารแล้ว' : 'ยังไม่ได้ทำ'),
+      step(live, 'ส่งให้ลูกค้าแล้ว', live ? `${live.channel || 'อีเมล'}${live.email ? ' · ' + live.email : ''} · ${live.sentBy} · ${thaiDateTime(live.sentAt)}` : 'ยังไม่ได้ส่ง'));
+    sec.append(steps);
+    if (canUpdate) {
+      const acts = el('div', 'oo-actions');
+      if (!docs.issued && !live) {
+        const b = el('button', 'mp-btn mp-btn-sm', '✔ ทำเอกสารแล้ว'); b.type = 'button';
+        b.addEventListener('click', () => {
+          const docNo = prompt('เลขที่เอกสาร (ไม่บังคับ)', '');
+          if (docNo === null) return;
+          call(b, `/api/online-orders/${o.id}/docs/issued`, { method: 'POST', body: { docNo: docNo.trim() } });
+        });
+        acts.append(b);
+      } else if (docs.issued && !live) {
+        const b = el('button', 'mp-btn mp-btn-sm', 'ยกเลิกสถานะทำเอกสาร'); b.type = 'button';
+        b.addEventListener('click', async () => { if (await confirmChange('ยกเลิกสถานะ "ทำเอกสารแล้ว"?')) call(b, `/api/online-orders/${o.id}/docs/issued`, { method: 'DELETE' }); });
+        acts.append(b);
+      }
+      if (!live) {
+        const b = el('button', 'mp-btn mp-btn-sm', '📦 บันทึกว่าส่งแล้ว (ช่องทางอื่น)'); b.type = 'button';
+        b.addEventListener('click', () => {
+          b.hidden = true;
+          const form = el('form', 'oo-form oo-manual-send');
+          const ch = el('select', 'mp-input'); ch.required = true;
+          ch.append(new Option('— เลือกช่องทาง —', ''), ...['อีเมล (ส่งเอง)', 'LINE', 'ไปรษณีย์', 'ส่งไปกับสินค้า', 'ลูกค้ารับเอง', 'อื่นๆ'].map(v => new Option(v, v)));
+          const l1 = el('label', '', 'ส่งทาง'); l1.append(ch);
+          const det = el('input', 'mp-input'); det.maxLength = 200; det.placeholder = 'เช่น LINE คุณภารดี / เลขพัสดุ';
+          const l2 = el('label', '', 'รายละเอียด (ไม่บังคับ)'); l2.append(det);
+          const no = el('input', 'mp-input'); no.maxLength = 60; no.value = docs.issued?.docNo || '';
+          const l3 = el('label', '', 'เลขที่เอกสาร (ไม่บังคับ)'); l3.append(no);
+          const ok = el('button', 'mp-btn mp-btn-sm mp-btn-primary', 'บันทึก'); ok.type = 'submit';
+          const cancel = el('button', 'mp-btn mp-btn-sm', 'ยกเลิก'); cancel.type = 'button';
+          cancel.addEventListener('click', () => { form.remove(); b.hidden = false; });
+          form.append(l1, l2, l3, ok, cancel);
+          form.addEventListener('submit', e => { e.preventDefault(); call(ok, `/api/online-orders/${o.id}/docs/manual-send`, { method: 'POST', body: { channel: ch.value, detail: det.value.trim(), docNo: no.value.trim() } }); });
+          acts.after(form); ch.focus();
+        });
+        acts.append(b);
+      }
+      if (acts.childElementCount) sec.append(acts);
+    }
     // Files
     const list = el('ul', 'oo-docs');
     if (!docs.files.length) list.append(el('li', 'mp-muted', 'ยังไม่มีไฟล์'));
@@ -555,7 +608,8 @@
       for (const s of docs.sends) {
         const li = el('li', 'oo-doc-send-row');
         const head = el('div', 'oo-doc-send-head');
-        head.append(el('span', s.cancelledAt ? 'oo-cancelled' : '', `${s.cancelledAt ? '🚫' : '✅'} ส่งถึง ${s.email} · ${s.files.length} ไฟล์ · ${thaiDateTime(s.sentAt)} · โดย ${s.sentBy}`));
+        const what = s.channel ? `ส่งทาง${s.channel}${s.email ? ' (' + s.email + ')' : ''}${s.docNo ? ' · เลขที่ ' + s.docNo : ''}` : `ส่งอีเมลถึง ${s.email} · ${s.files.length} ไฟล์`;
+        head.append(el('span', s.cancelledAt ? 'oo-cancelled' : '', `${s.cancelledAt ? '🚫' : '✅'} ${what} · ${thaiDateTime(s.sentAt)} · โดย ${s.sentBy}`));
         li.append(head);
         if (s.cancelledAt) {
           li.append(el('small', 'oo-cancel-note', `ยกเลิกแล้ว ${thaiDateTime(s.cancelledAt)} โดย ${s.cancelledBy} · เหตุผล: ${s.cancelReason}${s.cancelNotified ? ' · แจ้งลูกค้าทางอีเมลแล้ว' : ' · ไม่ได้แจ้งลูกค้า'}`));
@@ -567,13 +621,13 @@
             const form = el('form', 'oo-form oo-cancel-form');
             const reason = el('input', 'mp-input'); reason.required = true; reason.maxLength = 500; reason.placeholder = 'เช่น ชื่อบริษัทในเอกสารผิด';
             const l1 = el('label', 'oo-wide', 'เหตุผลที่ยกเลิก'); l1.append(reason);
-            const notify = el('input'); notify.type = 'checkbox'; notify.checked = true;
+            const notify = el('input'); notify.type = 'checkbox'; notify.checked = !s.channel;
             const l2 = el('label', 'oo-check'); l2.append(notify, document.createTextNode(' ส่งอีเมลแจ้งลูกค้าว่าให้งดใช้เอกสารฉบับนี้'));
             const ok = el('button', 'mp-btn mp-btn-sm mp-btn-primary', 'ยืนยันยกเลิก'); ok.type = 'submit';
             const no = el('button', 'mp-btn mp-btn-sm', 'ไม่ยกเลิก'); no.type = 'button';
             no.addEventListener('click', () => { form.remove(); btn.hidden = false; });
             const st = formStatus();
-            form.append(l1, l2, ok, no, st);
+            form.append(l1, ...(s.channel ? [] : [l2]), ok, no, st);
             form.addEventListener('submit', async e => {
               e.preventDefault();
               setBusy(form, true); st.dataset.state = ''; st.textContent = notify.checked ? 'กำลังส่งอีเมลแจ้งยกเลิก…' : 'กำลังบันทึก…';
@@ -680,7 +734,7 @@
     form.append(el('h4', 'oo-cancel-h', '🚫 ยกเลิกคำสั่งซื้อ'));
     const reason = el('textarea', 'mp-input'); reason.rows = 2; reason.maxLength = 500; reason.placeholder = 'เช่น ยอดโอนไม่ครบ / ลูกค้าขอยกเลิก / สินค้าหมด';
     const l1 = el('label', 'oo-wide', 'เหตุผลที่ยกเลิก (จำเป็น)'); l1.append(reason);
-    const notifyWrap = el('label', 'oo-check'); const notify = el('input'); notify.type = 'checkbox'; notify.checked = true;
+    const notifyWrap = el('label', 'oo-check'); const notify = el('input'); notify.type = 'checkbox'; notify.checked = !s.channel;
     notifyWrap.append(notify, document.createTextNode(' ส่งอีเมลแจ้งเหตุผลให้ลูกค้า' + (o.billing.email ? ` (${o.billing.email})` : '')));
     const btn = el('button', 'mp-btn mp-btn-sm oo-btn-danger', 'ยกเลิกคำสั่งซื้อ'); btn.type = 'submit';
     const msg = formStatus();

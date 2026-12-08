@@ -13,6 +13,10 @@ export function createAccessStore(path = ':memory:', env = {}) {
   // Fee breakdown per settlement row: JSON {fee type: positive amount deducted}; NULL = the source gave no breakdown.
   // ยกเลิกเอกสารที่ส่งแล้ว (an e-mail cannot be recalled; the send is marked void, optionally with a notice to the customer).
   for (const col of ['cancelled_at', 'cancelled_by', 'cancel_reason', 'cancel_notified']) if (!db.prepare("SELECT 1 FROM pragma_table_info('order_doc_sends') WHERE name=?").get(col)) db.exec(`ALTER TABLE order_doc_sends ADD COLUMN ${col} TEXT`);
+  // ส่งเอกสารทางช่องทางอื่น (รับเอง / LINE / ไปรษณีย์ ...): channel NULL = ส่งอีเมลจาก Dashboard. doc_no = เลขที่เอกสาร.
+  for (const col of ['channel', 'doc_no']) if (!db.prepare("SELECT 1 FROM pragma_table_info('order_doc_sends') WHERE name=?").get(col)) db.exec(`ALTER TABLE order_doc_sends ADD COLUMN ${col} TEXT`);
+  // ทำเอกสารแล้ว (ออกในโปรแกรมบัญชีแล้ว ยังไม่ได้ส่งลูกค้า).
+  db.exec('CREATE TABLE IF NOT EXISTS order_doc_issued (order_id INTEGER PRIMARY KEY, doc_no TEXT, issued_by TEXT NOT NULL, issued_at TEXT NOT NULL)');
   if (!db.prepare("SELECT 1 FROM pragma_table_info('marketplace_settlements') WHERE name='fee_detail'").get()) db.exec('ALTER TABLE marketplace_settlements ADD COLUMN fee_detail TEXT');
   // Shopee API only: {goods, refund, items:{sku: sales}} from get_escrow_detail, used to correct the order's sales/refund/status.
   if (!db.prepare("SELECT 1 FROM pragma_table_info('marketplace_settlements') WHERE name='order_money'").get()) db.exec('ALTER TABLE marketplace_settlements ADD COLUMN order_money TEXT');

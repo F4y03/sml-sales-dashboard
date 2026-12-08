@@ -31,7 +31,7 @@ export function wooAccountingData(orders, { now = Date.now() } = {}) {
       discount: round2(num(o.discount_total)), shipping: round2(num(o.shipping_total)), tax: round2(num(o.total_tax)), refund, total: round2(num(o.total)),
       // ขอใบเสร็จ / ใบกำกับภาษี (set by the route from order meta + document send log); blank = not requested
       docRequest: o.taxDoc?.typeLabel || null,
-      docStatus: o.taxDoc ? (o.taxDoc.sent ? 'ส่งแล้ว' : o.taxDoc.files ? 'อัปโหลดแล้ว ยังไม่ส่ง' : 'ยังไม่ออก') : null,
+      docStatus: o.taxDoc ? (o.taxDoc.sent ? `ส่งแล้ว (${o.taxDoc.channel || 'อีเมล'})` : o.taxDoc.files ? 'อัปโหลดแล้ว ยังไม่ส่ง' : o.taxDoc.issued ? 'ทำเอกสารแล้ว ยังไม่ส่ง' : 'ยังไม่ออก') : null,
       docName: o.taxDoc?.name || null, docTaxId: o.taxDoc?.taxId || null,
     };
   }).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time).localeCompare(String(b.time)));

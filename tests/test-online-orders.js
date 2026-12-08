@@ -198,7 +198,7 @@ test('ขอใบกำกับภาษี: tab lists requested orders, admin
   const list = await (await f.request('/api/online-orders?status=taxdocs', root)).json();
   assert.equal(list.total, 1);
   assert.equal(list.orders[0].taxDocType, 'ใบเสร็จรับเงิน + ใบกำกับภาษี');
-  assert.deepEqual(list.orders[0].docs, { files: 0, unsent: 0, sent: false });
+  assert.deepEqual(list.orders[0].docs, { files: 0, unsent: 0, sent: false, issued: false, channel: null });
   const detail = await (await f.request('/api/online-orders/501', root)).json();
   assert.equal(detail.order.taxDoc.taxId, '0105555555555');
   assert.deepEqual(detail.order.taxDoc.address, ['9 ถนนพระราม 2']);

@@ -77,14 +77,17 @@ export function installOrderDocs(app, store, audit, { woo, mailer, handle, bad, 
   const orderDir = id => resolve(dir, String(id));
   const files = id => store.all('SELECT id,file_name AS name,mime,size,uploaded_by AS uploadedBy,uploaded_at AS uploadedAt,sent_at AS sentAt FROM order_doc_files WHERE order_id=? ORDER BY id', id);
   const sends = id => store.all(`SELECT id,to_email AS email,file_names AS files,sent_by AS sentBy,sent_at AS sentAt,cancelled_at AS cancelledAt,cancelled_by AS cancelledBy,
-    cancel_reason AS cancelReason,cancel_notified AS cancelNotified FROM order_doc_sends WHERE order_id=? ORDER BY id DESC`, id)
+    cancel_reason AS cancelReason,cancel_notified AS cancelNotified,channel,doc_no AS docNo FROM order_doc_sends WHERE order_id=? ORDER BY id DESC`, id)
     .map(s => ({ ...s, files: JSON.parse(s.files || '[]'), cancelNotified: s.cancelNotified === '1' }));
-  const docsOf = id => ({ files: files(id), sends: sends(id), mailReady: mailer.configured() });
-  // Per-order doc state for the list: waiting (nothing sent yet), ready (files uploaded, not sent), sent.
+  const issued = id => store.get('SELECT doc_no AS docNo,issued_by AS issuedBy,issued_at AS issuedAt FROM order_doc_issued WHERE order_id=?', id) || null;
+  const docsOf = id => ({ files: files(id), sends: sends(id), issued: issued(id), mailReady: mailer.configured() });
+  // Per-order doc state for the list: waiting, issued (ทำเอกสารแล้ว), ready (files uploaded, not sent), sent (any channel).
   function docStates(ids) {
-    const out = new Map(ids.map(id => [id, { files: 0, unsent: 0, sent: false }]));
+    const out = new Map(ids.map(id => [id, { files: 0, unsent: 0, sent: false, issued: false, channel: null }]));
     if (!ids.length) return out;
     const ph = ids.map(() => '?').join(',');
+    for (const r of store.all(`SELECT order_id FROM order_doc_issued WHERE order_id IN (${ph})`, ...ids)) out.get(r.order_id).issued = true;
+    for (const r of store.all(`SELECT order_id,channel FROM order_doc_sends WHERE cancelled_at IS NULL AND order_id IN (${ph}) ORDER BY id`, ...ids)) out.get(r.order_id).channel = r.channel || 'อีเมล';
     for (const r of store.all(`SELECT order_id,COUNT(*) n,SUM(sent_at IS NULL) u FROM order_doc_files WHERE order_id IN (${ph}) GROUP BY order_id`, ...ids)) Object.assign(out.get(r.order_id), { files: r.n, unsent: r.u });
     for (const r of store.all(`SELECT DISTINCT order_id FROM order_doc_sends WHERE cancelled_at IS NULL AND order_id IN (${ph})`, ...ids)) out.get(r.order_id).sent = true;
     return out;
@@ -174,6 +177,45 @@ export function installOrderDocs(app, store, audit, { woo, mailer, handle, bad, 
     res.json(docsOf(id));
   }));
 
+  // ทำเอกสารแล้ว: the document was made in the accounting program (optionally with its number). DELETE = undo.
+  app.post('/api/online-orders/:id/docs/issued', sameSite, requirePermission('orders_update'), handle(async (req, res) => {
+    const id = orderId(req.params.id);
+    if (!id) throw bad('เลขออเดอร์ไม่ถูกต้อง');
+    const docNo = str(req.body?.docNo).slice(0, 60);
+    await woo.wc(`orders/${id}`, { query: { _fields: 'id' } });
+    store.run('INSERT INTO order_doc_issued(order_id,doc_no,issued_by,issued_at) VALUES(?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET doc_no=excluded.doc_no,issued_by=excluded.issued_by,issued_at=excluded.issued_at',
+      id, docNo || null, who(req), new Date().toISOString());
+    audit.record(req.auth, 'orders.doc_issued', 'online_orders', { orderId: id }, null, req.socket.remoteAddress);
+    await woo.wc(`orders/${id}/notes`, { method: 'POST', body: { customer_note: false, note: `ทำใบเสร็จ/ใบกำกับภาษีแล้ว${docNo ? ` เลขที่ ${docNo}` : ''}\nโดย ${who(req)} (Dashboard)` } }).catch(() => {});
+    res.json(docsOf(id));
+  }));
+  app.delete('/api/online-orders/:id/docs/issued', sameSite, requirePermission('orders_update'), handle((req, res) => {
+    const id = orderId(req.params.id);
+    if (!id) throw bad('เลขออเดอร์ไม่ถูกต้อง');
+    store.run('DELETE FROM order_doc_issued WHERE order_id=?', id);
+    audit.record(req.auth, 'orders.doc_unissued', 'online_orders', { orderId: id }, null, req.socket.remoteAddress);
+    res.json(docsOf(id));
+  }));
+
+  // ส่งแล้วทางช่องทางอื่น (ไม่ผ่านอีเมลของ Dashboard): recorded as a send with a channel, so the order counts as sent.
+  const CHANNELS = ['อีเมล (ส่งเอง)', 'LINE', 'ไปรษณีย์', 'ส่งไปกับสินค้า', 'ลูกค้ารับเอง', 'อื่นๆ'];
+  app.post('/api/online-orders/:id/docs/manual-send', sameSite, requirePermission('orders_update'), handle(async (req, res) => {
+    const id = orderId(req.params.id);
+    if (!id) throw bad('เลขออเดอร์ไม่ถูกต้อง');
+    const channel = str(req.body?.channel);
+    if (!CHANNELS.includes(channel)) throw bad('กรุณาเลือกช่องทางที่ส่ง');
+    const detail = str(req.body?.detail).slice(0, 200);
+    const docNo = str(req.body?.docNo).slice(0, 60);
+    await woo.wc(`orders/${id}`, { query: { _fields: 'id' } });
+    const now = new Date().toISOString(), names = files(id).map(f => f.name);
+    store.run('INSERT INTO order_doc_sends(order_id,to_email,file_names,sent_by,sent_at,channel,doc_no) VALUES(?,?,?,?,?,?,?)', id, detail, JSON.stringify(names), who(req), now, channel, docNo || null);
+    store.run('UPDATE order_doc_files SET sent_at=? WHERE order_id=? AND sent_at IS NULL', now, id);
+    if (docNo || !issued(id)) store.run('INSERT INTO order_doc_issued(order_id,doc_no,issued_by,issued_at) VALUES(?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET doc_no=COALESCE(excluded.doc_no,doc_no)', id, docNo || null, who(req), now);
+    audit.record(req.auth, 'orders.doc_manual_send', 'online_orders', { orderId: id, channel }, null, req.socket.remoteAddress);
+    await woo.wc(`orders/${id}/notes`, { method: 'POST', body: { customer_note: false, note: `ส่งใบเสร็จ/ใบกำกับภาษีแล้ว ทาง${channel}${detail ? ` (${detail})` : ''}${docNo ? `\nเลขที่ ${docNo}` : ''}\nโดย ${who(req)} (Dashboard)` } }).catch(() => {});
+    res.json(docsOf(id));
+  }));
+
   // ยกเลิกการส่ง: an e-mail cannot be recalled. The send is marked void (reason + who), and when notify is set the
   // customer gets a formal notice to disregard the documents of that e-mail.
   app.post('/api/online-orders/:id/docs/sends/:send/cancel', sameSite, requirePermission('orders_update'), handle(async (req, res) => {
@@ -184,7 +226,7 @@ export function installOrderDocs(app, store, audit, { woo, mailer, handle, bad, 
     if (row.cancelled_at) throw bad('รายการนี้ยกเลิกไปแล้ว');
     const reason = str(req.body?.reason).slice(0, 500);
     if (!reason) throw bad('กรุณาระบุเหตุผลที่ยกเลิก');
-    const notify = req.body?.notify === true;
+    const notify = req.body?.notify === true && !row.channel; // ส่งทางช่องทางอื่น: ไม่มีอีเมลให้แจ้ง
     const order = (await woo.wc(`orders/${id}`, { query: { _fields: 'id,number,billing,meta_data' } })).data || {};
     const request = taxDocRequest(order);
     const docLabel = request?.typeLabel || 'ใบเสร็จรับเงิน / ใบกำกับภาษี';

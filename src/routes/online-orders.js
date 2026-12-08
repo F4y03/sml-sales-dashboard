@@ -275,7 +275,7 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
     const states = docs.docStates(orders.map(o => o.id));
     for (const o of orders) {
       const t = taxDocRequest(o), s = states.get(o.id);
-      o.taxDoc = t ? { typeLabel: t.typeLabel, name: t.name, taxId: t.taxId, sent: s.sent, files: s.files } : null;
+      o.taxDoc = t ? { typeLabel: t.typeLabel, name: t.name, taxId: t.taxId, sent: s.sent, files: s.files, issued: s.issued, channel: s.channel } : null;
       delete o.meta_data;
     }
     const body = await buildWooAccountingWorkbook(orders,{ start, end, truncated }, { by: req.auth.full_name || req.auth.username });

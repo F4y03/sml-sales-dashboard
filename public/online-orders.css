@@ -245,3 +245,8 @@
 
 .oo-copy { margin: 8px 0 4px; align-self: flex-start; }
 
+.oo-doc-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; margin: 10px 0; }
+.oo-doc-step { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-raised); }
+.oo-doc-step[data-done="1"] { border-color: var(--positive); }
+.oo-doc-step small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.oo-manual-send { padding: 6px 0; border-bottom: 0; }
