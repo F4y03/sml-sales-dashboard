@@ -1,6 +1,8 @@
 import pg from 'pg';
 import ExcelJS from 'exceljs';
 import { PassThrough } from 'node:stream';
+import { readdir, stat } from 'node:fs/promises';
+import { resolve, join } from 'node:path';
 import { stockAffectingSQL } from './consignment.js';
 
 export const productLabels = {code:'รหัสสินค้า',code_old:'รหัสสินค้าเดิม',name_1:'ชื่อสินค้า',name_2:'ชื่อสินค้า 2',name_eng_1:'ชื่อภาษาอังกฤษ',group_main:'รหัสกลุ่มหลัก',group_main_name:'ชื่อกลุ่มหลัก',group_sub:'รหัสกลุ่มย่อย',unit_standard:'หน่วยมาตรฐาน',item_brand:'รหัสยี่ห้อ',item_model:'รุ่น',description:'รายละเอียด',remark:'หมายเหตุ',average_cost:'ต้นทุนเฉลี่ยในทะเบียน',balance_qty:'ยอดคงเหลือในทะเบียน',item_status:'สถานะสินค้า (รหัส)',status:'สถานะ (รหัส)'};
@@ -119,7 +121,42 @@ SELECT to_char(MIN(d.doc_date),'YYYY-MM-DD') AS first_in, to_char(MAX(d.doc_date
   to_char(MAX(d.doc_date) FILTER (WHERE d.trans_flag=12),'YYYY-MM-DD') AS last_purchase
 FROM ic_trans_detail d
 WHERE d.item_code=$1 AND d.calc_flag=1 AND d.last_status=0 AND d.doc_date<=CURRENT_DATE AND d.qty<>0 AND ${stockAffectingSQL}`;
+// ใบราคาสินค้า (ไฟล์ Excel ภายใน): เก็บใน data/price-list/ (ไม่เข้า Git) เลือกไฟล์ .xlsx ล่าสุด
+// ต้องผ่านสิทธิ์ price_stock/product_info เหมือน /api/products เพราะอยู่ใต้ prefix เดียวกัน
+const priceListDir=resolve(process.cwd(),'data','price-list');
+async function latestPriceList(){
+  const names=(await readdir(priceListDir).catch(()=>[])).filter(n=>/\.xlsx$/i.test(n)&&!n.startsWith('~$'));
+  const files=await Promise.all(names.map(async n=>({name:n,mtime:(await stat(join(priceListDir,n))).mtimeMs})));
+  return files.sort((a,b)=>b.mtime-a.mtime)[0]||null;
+}
 export function installProducts(app,pool){
+  app.get('/api/products/price-list/info',async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    try{const f=await latestPriceList();if(!f)return res.json({available:false});
+      const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(join(priceListDir,f.name));
+      const sheets=wb.worksheets.filter(s=>s.state==='visible').map(s=>s.name);
+      res.json({available:true,name:f.name,updatedAt:new Date(f.mtime).toISOString(),sheets});}
+    catch{res.status(500).json({error:'อ่านใบราคาไม่สำเร็จ'});}
+  });
+  // ?sheets=ชื่อ1|ชื่อ2 → ส่งเฉพาะชีตที่เลือก (ไม่ส่ง = ทั้งไฟล์ต้นฉบับ)
+  app.get('/api/products/price-list',async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    try{const f=await latestPriceList();if(!f)return res.status(404).json({error:'ยังไม่มีใบราคา'});
+      const raw=typeof req.query.sheets==='string'?req.query.sheets:'';
+      if(!raw)return res.download(join(priceListDir,f.name),f.name);
+      const wanted=new Set(raw.split('|').filter(Boolean));
+      const wb=new ExcelJS.Workbook();await wb.xlsx.readFile(join(priceListDir,f.name));
+      const keep=wb.worksheets.filter(s=>s.state==='visible'&&wanted.has(s.name));
+      if(!keep.length)return res.status(400).json({error:'ไม่พบชีตที่เลือก'});
+      for(const s of [...wb.worksheets])if(!keep.includes(s))wb.removeWorksheet(s.id);
+      wb.views=[{activeTab:0,firstSheet:0}];
+      const buf=await wb.xlsx.writeBuffer();
+      const base=f.name.replace(/\.xlsx$/i,'');
+      const out=keep.length===1?`${base} - ${keep[0].name}.xlsx`.replace(/[\\/:*?"<>|]/g,' '):`${base} (${keep.length} ชีต).xlsx`;
+      res.set('Content-Type','application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+      res.attachment(out);res.send(Buffer.from(buf));}
+    catch{res.status(500).json({error:'ดาวน์โหลดใบราคาไม่สำเร็จ'});}
+  });
   app.get('/api/products/receipt-dates',async(req,res)=>{
     res.set('Cache-Control','no-store');
     const code=typeof req.query.code==='string'?req.query.code.trim():'';

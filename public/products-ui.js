@@ -18,6 +18,57 @@ window.addEventListener("prplus-access", (event) => {
     applyProductFilters();
   }
 });
+// ใบราคาสินค้า: แสดงปุ่มเฉพาะเมื่อมีไฟล์ใน data/price-list/ บนเซิร์ฟเวอร์
+fetch("/api/products/price-list/info", { cache: "no-store" })
+  .then((r) => (r.ok ? r.json() : null))
+  .then((info) => {
+    if (!info?.available) return;
+    const d = new Date(info.updatedAt);
+    $("price-list-date").textContent =
+      "อัปเดต " +
+      d.toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit" });
+    $("price-list-download").title = info.name;
+    const box = $("price-list-sheets");
+    box.replaceChildren(
+      ...info.sheets.map((name) => {
+        const label = document.createElement("label");
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.value = name;
+        label.append(cb, document.createTextNode(name));
+        return label;
+      }),
+    );
+    $("price-list-box").style.display = "flex";
+  })
+  .catch(() => {});
+const priceDialog = $("price-list-dialog");
+const priceChecks = () => [...$("price-list-sheets").querySelectorAll("input")];
+const updatePriceCount = () => {
+  const n = priceChecks().filter((c) => c.checked).length;
+  $("price-list-count").textContent = n ? `เลือก ${n} ชีต` : "ยังไม่ได้เลือกชีต";
+  $("price-list-go").disabled = !n;
+};
+$("price-list-sheets").onchange = updatePriceCount;
+$("price-list-all").onclick = () => { priceChecks().forEach((c) => (c.checked = true)); updatePriceCount(); };
+$("price-list-none").onclick = () => { priceChecks().forEach((c) => (c.checked = false)); updatePriceCount(); };
+$("price-list-download").onclick = () => { updatePriceCount(); priceDialog.showModal(); };
+$("price-list-close").onclick = () => priceDialog.close();
+$("price-list-go").onclick = () => {
+  const all = priceChecks();
+  const picked = all.filter((c) => c.checked).map((c) => c.value);
+  if (!picked.length) return;
+  // เลือกครบทุกชีต → ส่งไฟล์ต้นฉบับ
+  const url = "/api/products/price-list" +
+    (picked.length === all.length ? "" : "?sheets=" + encodeURIComponent(picked.join("|")));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "";
+  document.body.append(a);
+  a.click();
+  a.remove();
+  priceDialog.close();
+};
 $("open-export").onclick = () => exportDialog.showModal();
 $("close-export").onclick = () => exportDialog.close();
 let exportBackdrop = false;
