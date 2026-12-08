@@ -1001,7 +1001,7 @@
   $('refresh').addEventListener('click', () => { if (state.view === 'sales') loadSales(); else { loadSummary(); loadOrders(); } });
   // Summary (new-order alerts) every minute, also in a background tab; the list every 2 minutes while visible.
   setInterval(() => loadSummary(), 60000);
-  setInterval(() => { if (!document.hidden && state.view === 'orders') loadOrders({ quiet: true }); }, 120000);
+  setInterval(() => { if (!document.hidden && state.view === 'orders') loadOrders({ quiet: true }); }, 60000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state.view === 'orders') loadOrders({ quiet: true }); });
 
   api('/api/online-orders/me').then(me => {
