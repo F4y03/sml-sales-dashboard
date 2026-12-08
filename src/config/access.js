@@ -1,6 +1,6 @@
 export const PERMISSIONS = {
   dashboard: 'ภาพรวม / สรุปผู้บริหาร', price_stock: 'เช็คราคา / Stock', consignment: 'รับ–เบิกสินค้าฝาก',
-  product_info: 'ข้อมูลสินค้า', product_export: 'ดาวน์โหลดข้อมูลสินค้า', best_sellers: 'ตัวกรองสินค้าขายดี / อันดับยอดขาย', product_images: 'แก้ไขลิงก์รูปสินค้า', category_preview: 'หน้าตรวจหมวดสินค้า (แก้หมวด/ราคาเว็บใหม่)', customer_analysis: 'วิเคราะห์ลูกค้า', product_analysis: 'วิเคราะห์สินค้า', reports: 'รายงาน SML',
+  product_info: 'ข้อมูลสินค้า', product_export: 'ดาวน์โหลดข้อมูลสินค้า', price_list_manage: 'แก้ไข/อัปโหลดใบราคาสินค้า (Excel) — Super Admin ให้รายบุคคล',best_sellers: 'ตัวกรองสินค้าขายดี / อันดับยอดขาย', product_images: 'แก้ไขลิงก์รูปสินค้า', category_preview: 'หน้าตรวจหมวดสินค้า (แก้หมวด/ราคาเว็บใหม่)', customer_analysis: 'วิเคราะห์ลูกค้า', product_analysis: 'วิเคราะห์สินค้า', reports: 'รายงาน SML',
   catalog_manage: 'จัดการแคตตาล็อกสินค้า (เพิ่ม/ลบเล่มด้วยลิงก์ Google Drive)',
   marketplace_view: 'ดูยอดขายออนไลน์ Shopee / Lazada / TikTok', marketplace_upload: 'อัปโหลดไฟล์ยอดขายออนไลน์ (ไม่เห็นตัวเลข)',
   marketplace_accounting: 'ออกรายงานบัญชียอดขายออนไลน์ (ต้องมีสิทธิ์ดูยอดขายออนไลน์ด้วยจึงจะเห็นปุ่ม)',

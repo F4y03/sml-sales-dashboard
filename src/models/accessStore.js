@@ -66,6 +66,11 @@ export function createAccessStore(path = ':memory:', env = {}) {
       store.run("INSERT INTO role_permissions SELECT r.id,p.id FROM roles r,permissions p WHERE r.code='super_admin' AND p.code='product_images' AND NOT EXISTS(SELECT 1 FROM role_permissions WHERE role_id=r.id AND permission_id=p.id)");
       store.run('INSERT INTO system_settings VALUES(?,?)','product_images_super_admin_v1','true');
     }
+    // price_list_manage (upload a new price-list Excel): Super Admin once; others only when Super Admin grants it per user.
+    if (!store.get('SELECT 1 FROM system_settings WHERE key=?','price_list_manage_super_admin_v1')) {
+      store.run("INSERT INTO role_permissions SELECT r.id,p.id FROM roles r,permissions p WHERE r.code='super_admin' AND p.code='price_list_manage' AND NOT EXISTS(SELECT 1 FROM role_permissions WHERE role_id=r.id AND permission_id=p.id)");
+      store.run('INSERT INTO system_settings VALUES(?,?)','price_list_manage_super_admin_v1','true');
+    }
     // Everyone except Sales may edit product photo links: grant the existing Executive/Admin roles once.
     if (!store.get('SELECT 1 FROM system_settings WHERE key=?','product_images_roles_v1')) {
       store.run("INSERT INTO role_permissions SELECT r.id,p.id FROM roles r,permissions p WHERE r.code IN ('executive','admin') AND p.code='product_images' AND NOT EXISTS(SELECT 1 FROM role_permissions WHERE role_id=r.id AND permission_id=p.id)");

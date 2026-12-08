@@ -1,8 +1,10 @@
 import pg from 'pg';
 import ExcelJS from 'exceljs';
 import { PassThrough } from 'node:stream';
-import { readdir, stat } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { readdir, stat, mkdir, rename, writeFile } from 'node:fs/promises';
+import { resolve, join, basename } from 'node:path';
+import { sameSite } from '../middleware/auth.js';
+import { hasPermission } from '../services/permissionService.js';
 import { stockAffectingSQL } from './consignment.js';
 
 export const productLabels = {code:'รหัสสินค้า',code_old:'รหัสสินค้าเดิม',name_1:'ชื่อสินค้า',name_2:'ชื่อสินค้า 2',name_eng_1:'ชื่อภาษาอังกฤษ',group_main:'รหัสกลุ่มหลัก',group_main_name:'ชื่อกลุ่มหลัก',group_sub:'รหัสกลุ่มย่อย',unit_standard:'หน่วยมาตรฐาน',item_brand:'รหัสยี่ห้อ',item_model:'รุ่น',description:'รายละเอียด',remark:'หมายเหตุ',average_cost:'ต้นทุนเฉลี่ยในทะเบียน',balance_qty:'ยอดคงเหลือในทะเบียน',item_status:'สถานะสินค้า (รหัส)',status:'สถานะ (รหัส)'};
@@ -137,6 +139,29 @@ export function installProducts(app,pool){
       const sheets=wb.worksheets.filter(s=>s.state==='visible').map(s=>s.name);
       res.json({available:true,name:f.name,updatedAt:new Date(f.mtime).toISOString(),sheets});}
     catch{res.status(500).json({error:'อ่านใบราคาไม่สำเร็จ'});}
+  });
+  // อัปโหลดใบราคาใหม่: raw body (.xlsx), ชื่อไฟล์ใน X-File-Name (URI-encoded). ไฟล์เดิมย้ายไป data/price-list/old/ ไม่ลบทิ้ง
+  app.post('/api/products/price-list',sameSite,(req,res,next)=>hasPermission(req.auth,'price_list_manage')?next():res.status(403).json({error:'ไม่มีสิทธิ์แก้ไขใบราคา'}),async(req,res)=>{
+    const MAX=20*1024*1024;
+    let name='';try{name=decodeURIComponent(String(req.get('x-file-name')||'')).trim();}catch{}
+    name=basename(name).replace(/[\\/:*?"<>|\x00-\x1f]/g,' ').trim();
+    if(!/\.xlsx$/i.test(name)||name.length>150)return res.status(400).json({error:'กรุณาเลือกไฟล์ Excel (.xlsx)'});
+    if(Number(req.get('content-length'))>MAX)return res.status(413).json({error:'ไฟล์ใหญ่เกิน 20 MB'});
+    const chunks=[];let size=0;
+    try{for await(const c of req){size+=c.length;if(size>MAX)return res.status(413).json({error:'ไฟล์ใหญ่เกิน 20 MB'});chunks.push(c);}}
+    catch{return res.status(400).json({error:'อัปโหลดไม่สำเร็จ'});}
+    const buf=Buffer.concat(chunks);
+    let sheets=0;
+    try{if(buf.subarray(0,2).toString('latin1')!=='PK')throw 0;const wb=new ExcelJS.Workbook();await wb.xlsx.load(buf);sheets=wb.worksheets.length;if(!sheets)throw 0;}
+    catch{return res.status(400).json({error:'ไฟล์นี้เปิดเป็น Excel ไม่ได้'});}
+    try{
+      await mkdir(join(priceListDir,'old'),{recursive:true});
+      const stamp=new Date().toISOString().replace(/[:.]/g,'-');
+      for(const n of (await readdir(priceListDir)).filter(n=>/\.xlsx$/i.test(n)))await rename(join(priceListDir,n),join(priceListDir,'old',`${stamp}_${n}`));
+      await writeFile(join(priceListDir,name),buf);
+    }catch(e){console.error('Price list upload failed:',e.code||e.message);return res.status(500).json({error:'บันทึกไฟล์ไม่สำเร็จ'});}
+    console.log('Price list uploaded:',name,size,'bytes by',req.auth.username);
+    res.status(201).json({ok:true,name,sheets});
   });
   // ?sheets=ชื่อ1|ชื่อ2 → ส่งเฉพาะชีตที่เลือก (ไม่ส่ง = ทั้งไฟล์ต้นฉบับ)
   app.get('/api/products/price-list',async(req,res)=>{

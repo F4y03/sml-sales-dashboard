@@ -76,6 +76,15 @@
             <small id="price-list-count" class="subtitle" style="margin:0"></small>
             <button type="button" id="price-list-go" class="button primary">↓ ดาวน์โหลด</button>
           </div>
+          <div id="price-list-manage" style="display:none;margin-top:16px;padding-top:14px;border-top:1px solid rgba(0,0,0,.1)">
+            <strong style="font-size:14px">อัปโหลดใบราคาใหม่</strong>
+            <p class="subtitle" style="margin:4px 0 8px;font-size:13px">ไฟล์ .xlsx จะแทนที่ใบราคาปัจจุบัน (ไฟล์เดิมเก็บสำรองไว้บนเซิร์ฟเวอร์)</p>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+              <input type="file" id="price-list-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="flex:1 1 220px;min-width:0" />
+              <button type="button" id="price-list-upload" class="button secondary">↑ อัปโหลด</button>
+            </div>
+            <small id="price-list-upload-msg" style="display:block;margin-top:6px"></small>
+          </div>
         </section>
       </dialog>
       <dialog

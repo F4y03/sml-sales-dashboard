@@ -18,11 +18,31 @@ window.addEventListener("prplus-access", (event) => {
     applyProductFilters();
   }
 });
-// ใบราคาสินค้า: แสดงปุ่มเฉพาะเมื่อมีไฟล์ใน data/price-list/ บนเซิร์ฟเวอร์
-fetch("/api/products/price-list/info", { cache: "no-store" })
+// ใบราคาสินค้า: ปุ่มแสดงเมื่อมีไฟล์บนเซิร์ฟเวอร์ หรือผู้ใช้มีสิทธิ์ price_list_manage (อัปโหลดได้)
+let canManagePriceList = false;
+let priceListAvailable = false;
+const syncPriceListUI = () => {
+  $("price-list-box").style.display = priceListAvailable || canManagePriceList ? "flex" : "none";
+  $("price-list-manage").style.display = canManagePriceList ? "block" : "none";
+  for (const id of ["price-list-go", "price-list-all", "price-list-none", "price-list-count"])
+    $(id).style.display = priceListAvailable ? "" : "none";
+};
+window.addEventListener("prplus-access", (event) => {
+  canManagePriceList =
+    event.detail?.role === "super_admin" ||
+    !!event.detail?.permissions?.includes("price_list_manage");
+  syncPriceListUI();
+});
+const loadPriceList = () => fetch("/api/products/price-list/info", { cache: "no-store" })
   .then((r) => (r.ok ? r.json() : null))
   .then((info) => {
-    if (!info?.available) return;
+    priceListAvailable = !!info?.available;
+    if (!priceListAvailable) {
+      $("price-list-date").textContent = canManagePriceList ? "ยังไม่มีใบราคา" : "";
+      $("price-list-sheets").replaceChildren();
+      syncPriceListUI();
+      return;
+    }
     const d = new Date(info.updatedAt);
     $("price-list-date").textContent =
       "อัปเดต " +
@@ -39,9 +59,38 @@ fetch("/api/products/price-list/info", { cache: "no-store" })
         return label;
       }),
     );
-    $("price-list-box").style.display = "flex";
+    syncPriceListUI();
+    updatePriceCount();
   })
   .catch(() => {});
+loadPriceList();
+$("price-list-upload").onclick = async () => {
+  const file = $("price-list-file").files[0];
+  const msg = $("price-list-upload-msg");
+  const show = (text, ok) => { msg.textContent = text; msg.style.color = ok ? "#15803d" : "#c81e1e"; };
+  if (!file) return show("กรุณาเลือกไฟล์ก่อน");
+  if (!/\.xlsx$/i.test(file.name)) return show("รองรับเฉพาะไฟล์ .xlsx");
+  if (priceListAvailable && !confirm(`แทนที่ใบราคาปัจจุบันด้วย "${file.name}" ?`)) return;
+  const btn = $("price-list-upload");
+  btn.disabled = true;
+  show("กำลังอัปโหลด…", true);
+  try {
+    const r = await fetch("/api/products/price-list", {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+      body: file,
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) return show(data.error || "อัปโหลดไม่สำเร็จ");
+    show(`อัปโหลดแล้ว: ${data.name} (${data.sheets} ชีต)`, true);
+    $("price-list-file").value = "";
+    await loadPriceList();
+  } catch {
+    show("อัปโหลดไม่สำเร็จ ตรวจการเชื่อมต่อแล้วลองใหม่");
+  } finally {
+    btn.disabled = false;
+  }
+};
 const priceDialog = $("price-list-dialog");
 const priceChecks = () => [...$("price-list-sheets").querySelectorAll("input")];
 const updatePriceCount = () => {

@@ -62,6 +62,8 @@ export function installAccess(app) {
     if(path==='/api/connection-status')return next();
     // ดาวน์โหลดข้อมูลสินค้าเป็นสิทธิ์แยก (Super Admin มีเสมอ) ต้องกันที่ API ด้วย ไม่ใช่แค่ซ่อนปุ่ม
     if(path==='/api/products/export'&&!hasPermission(req.auth,'product_export'))return forbidden();
+    // อัปโหลดใบราคาใหม่: สิทธิ์แยก price_list_manage (Super Admin มีเสมอ, ให้คนอื่นได้รายบุคคล)
+    if(path==='/api/products/price-list'&&!['GET','HEAD'].includes(req.method)&&!hasPermission(req.auth,'price_list_manage'))return forbidden();
     // สินค้าขายดีเป็นสิทธิ์แยก Super Admin มอบให้เป็นรายบุคคล ซ่อนปุ่มอย่างเดียวไม่พอ ต้องกันที่ API ด้วย
     const wantsBestSellers=path==='/api/products/best-seller'
       ||((path==='/api/products'||path==='/api/products/export')&&typeof req.query.best==='string'&&req.query.best!==''&&req.query.best!=='off');
