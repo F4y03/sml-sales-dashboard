@@ -29,6 +29,10 @@ export function wooAccountingData(orders, { now = Date.now() } = {}) {
       date: created ? created.slice(0, 10) : null, time: created ? created.slice(11, 16) : null, paidDate: paid ? paid.slice(0, 10) : null,
       payment: o.payment_method_title || o.payment_method || '', items, sales,
       discount: round2(num(o.discount_total)), shipping: round2(num(o.shipping_total)), tax: round2(num(o.total_tax)), refund, total: round2(num(o.total)),
+      // ขอใบเสร็จ / ใบกำกับภาษี (set by the route from order meta + document send log); blank = not requested
+      docRequest: o.taxDoc?.typeLabel || null,
+      docStatus: o.taxDoc ? (o.taxDoc.sent ? 'ส่งแล้ว' : o.taxDoc.files ? 'อัปโหลดแล้ว ยังไม่ส่ง' : 'ยังไม่ออก') : null,
+      docName: o.taxDoc?.name || null, docTaxId: o.taxDoc?.taxId || null,
     };
   }).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.time).localeCompare(String(b.time)));
 
@@ -109,6 +113,10 @@ export async function buildWooAccountingWorkbook(orders, filter, meta = {}) {
     orderColumns[3],
     { header: 'สถานะจากเว็บไซต์', key: 'statusRaw', width: 18, note: 'สถานะตามที่ WooCommerce ส่งมา' },
     { header: 'วิธีชำระเงิน', key: 'payment', width: 22 },
+    { header: 'ขอใบเสร็จ / ใบกำกับภาษี', key: 'docRequest', width: 26, note: 'เอกสารที่ลูกค้าขอตอนสั่งซื้อบนเว็บไซต์ ช่องว่าง = ไม่ได้ขอ' },
+    { header: 'สถานะเอกสาร', key: 'docStatus', width: 20, note: 'ส่งแล้ว = ส่งอีเมลเอกสารถึงลูกค้าจากหน้า จัดการออเดอร์ออนไลน์ แล้ว · อัปโหลดแล้ว ยังไม่ส่ง · ยังไม่ออก' },
+    { header: 'ออกเอกสารในนาม', key: 'docName', width: 28 },
+    { header: 'เลขประจำตัวผู้เสียภาษี', key: 'docTaxId', width: 18 },
     { header: 'ยอดขาย', key: 'sales', money: true, fill: 'FFDDEBF7', note: 'ราคาสินค้าหลังหักส่วนลด ไม่รวมค่าส่งและภาษี' },
     { header: 'ส่วนลด', key: 'discount', money: true }, { header: 'ค่าส่ง', key: 'shipping', money: true }, { header: 'ภาษี', key: 'tax', money: true },
     { header: 'ยอดคืนเงิน', key: 'refund', money: true },

@@ -266,12 +266,19 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
     let truncated = false;
     for (let page = 1; page <= 50; page++) {
       const r = await woo.wc('orders', { query: { status: 'any', after: start + 'T00:00:00', before: end + 'T23:59:59', per_page: 100, page, orderby: 'date', order: 'asc',
-        _fields: 'id,number,status,date_created_gmt,date_paid_gmt,payment_method,payment_method_title,line_items,discount_total,shipping_total,total_tax,total,refunds' } });
+        _fields: 'id,number,status,date_created_gmt,date_paid_gmt,payment_method,payment_method_title,line_items,discount_total,shipping_total,total_tax,total,refunds,meta_data' } });
       orders.push(...(r.data || []));
       if (page >= r.totalPages) break;
       if (page === 50) truncated = true;
     }
-    const body = await buildWooAccountingWorkbook(orders, { start, end, truncated }, { by: req.auth.full_name || req.auth.username });
+    // ขอใบเสร็จ / ใบกำกับภาษี + whether the documents were already e-mailed (order_doc_sends, not cancelled).
+    const states = docs.docStates(orders.map(o => o.id));
+    for (const o of orders) {
+      const t = taxDocRequest(o), s = states.get(o.id);
+      o.taxDoc = t ? { typeLabel: t.typeLabel, name: t.name, taxId: t.taxId, sent: s.sent, files: s.files } : null;
+      delete o.meta_data;
+    }
+    const body = await buildWooAccountingWorkbook(orders,{ start, end, truncated }, { by: req.auth.full_name || req.auth.username });
     audit.record(req.auth, 'orders.accounting_report', 'online_orders', { start, end, orders: orders.length }, null, req.socket.remoteAddress);
     res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="website-accounting-${start}-${end}.xlsx"` }).send(body);
   }));
