@@ -90,7 +90,13 @@ function check(parent, label, name, value, checked) {
   i.name = name;
   i.value = value;
   i.checked = checked;
-  l.append(i, document.createTextNode(label));
+  // "ชื่อ (รายละเอียด)" / "ชื่อ — รายละเอียด" → name + muted note line.
+  const m = /^(.+?)\s*(?:—\s*(.+)|\((.+)\))$/.exec(label);
+  if (m) {
+    const text = node("span", undefined, "check-text");
+    text.append(node("span", m[1]), node("small", m[2] || m[3], "check-note"));
+    l.append(i, text);
+  } else l.append(i, document.createTextNode(label));
   parent.append(l);
   return i;
 }

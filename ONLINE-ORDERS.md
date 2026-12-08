@@ -31,7 +31,7 @@
 
 # เว็บไซต์ (`/exec-sales.html`, เดิมชื่อ "ยอดขายผู้บริหาร")
 
-- สิทธิ์ `exec_sales_view`: Super Admin เสมอ; คนอื่นต้องได้สิทธิ์รายบุคคลจาก Super Admin (คอลัมน์ "เห็นเมนูเว็บไซต์" ใน `/order-permissions.html`) — `canViewExecSales` **ไม่นับสิทธิ์จาก role** เพื่อไม่ให้คนที่มี roles_manage แจกเองได้
+- สิทธิ์ `exec_sales_view`: Super Admin และ role ผู้บริหาร (executive) เห็นเสมอ; คนอื่นต้องได้สิทธิ์รายบุคคลจาก Super Admin (คอลัมน์ "เห็นเมนูเว็บไซต์" ใน `/order-permissions.html`) — `canViewExecSales` **ไม่นับสิทธิ์จาก role** เพื่อไม่ให้คนที่มี roles_manage แจกเองได้
 - Log: `activity_logs` action `exec_sales.permission` {userId, from, to}
 - API (`src/routes/exec-sales.js`, แคชในหน่วยความจำ 1 นาทีต่อช่วงวันที่ (หน้าเว็บรีเฟรชเองทุก 1 นาที)): `/api/exec-sales/overview`, `/timeline?interval=hour|day|week|month` (รายชั่วโมงเฉพาะช่วง ≤ 7 วัน), `/export?format=xlsx|csv`
 - ช่วงก่อนหน้า = จำนวนวันเท่ากัน ต่อท้ายก่อนวันเริ่ม; การ์ดจาก `wc-analytics/reports/revenue/stats` (ยอดสุทธิ = net_revenue, ส่วนลด = coupons) — ส่วนลด/คืนเงินที่เพิ่มขึ้นแสดงสีแดง
@@ -61,7 +61,7 @@
 - หน้าเว็บเรียก summary ทุก 1 นาที (แม้อยู่แท็บอื่น); id ที่มากกว่าค่าที่ `รับทราบ` ล่าสุด (localStorage `oo-seen-order-id` ต่อเบราว์เซอร์) = ใหม่ → แถบแจ้งเตือน + เสียง (ปิดได้) + ตัวเลขบนชื่อแท็บ + แจ้งเตือนบนเครื่องถ้าอนุญาต; ตัวเลขบนปุ่ม ตรวจชำระ / รอจัดส่ง / ขอใบกำกับภาษี
 
 ## ผู้เข้าชมเว็บไซต์ (Google Analytics 4)
-- หน้า `web-analytics.html` + API `GET /api/web-analytics?start=&end=` (ไม่เกิน 366 วัน) สิทธิ์เดียวกับ "ยอดขายเว็บไซต์" (`canViewExecSales`) ทั้งหน้าและ API; เมนูอยู่ใต้ "ยอดขายเว็บไซต์"
+- หน้า `web-analytics.html` + API `GET /api/web-analytics?start=&end=` (ไม่เกิน 366 วัน) สิทธิ์แยก `web_analytics_view` (`canViewWebAnalytics`): Super Admin และ role ผู้บริหาร เห็นเสมอ; คนอื่นได้รายบุคคลจาก Super Admin (คอลัมน์ "เห็นผู้เข้าชมเว็บไซต์" ใน `/order-permissions.html`, API `PUT /api/admin/order-permissions/:id/web-analytics`, log `web_analytics.permission`) ไม่นับสิทธิ์จาก role; ตอนเพิ่มสิทธิ์ครั้งแรกคัดลอกให้คนที่มี `exec_sales_view` อยู่แล้ว; เมนูอยู่ใต้ "ยอดขายเว็บไซต์"
 - `.env`: `GA4_PROPERTY_ID` (ตัวเลข property) + `GOOGLE_APPLICATION_CREDENTIALS` (path ไฟล์ key ของ Service Account ที่มีสิทธิ์ Viewer ใน GA) — key อยู่นอก repo ห้ามส่งเข้า Git/browser
 - `src/services/ga4.js` เซ็น JWT ด้วย node:crypto (ไม่มี dependency เพิ่ม), cache token; route cache ผล 5 นาทีต่อช่วงวันที่
 - แสดง: ผู้ใช้/เซสชัน/การเปิดดูหน้า/ผู้ใช้ใหม่ เทียบช่วงก่อนหน้าความยาวเท่ากัน, กราฟรายวัน, ช่องทาง, แหล่งที่มา, หน้ายอดนิยม, อุปกรณ์, เมือง

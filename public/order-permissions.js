@@ -2,8 +2,8 @@
 (() => {
   const $ = id => document.getElementById(id);
   const el = (tag, className, text) => { const n = document.createElement(tag); if (className) n.className = className; if (text != null) n.textContent = text; return n; };
-  const KIND = { orders: 'จัดการออเดอร์', exec_sales: 'เมนูยอดขายเว็บไซต์' };
-  const describe = (kind, v) => (kind === 'exec_sales' ? (v === true ? 'เห็น' : v === false ? 'ไม่เห็น' : '—') : LEVEL[v] || v || '—');
+  const KIND = { orders: 'จัดการออเดอร์', exec_sales: 'เมนูยอดขายเว็บไซต์', web_analytics: 'เมนูผู้เข้าชมเว็บไซต์' };
+  const describe = (kind, v) => (kind !== 'orders' ? (v === true ? 'เห็น' : v === false ? 'ไม่เห็น' : '—') : LEVEL[v] || v || '—');
   const LEVEL = { none: 'ไม่เห็นเมนู', view: 'ดูออเดอร์อย่างเดียว', update: 'ดู + อัปเดตสถานะได้' };
   const thaiDateTime = iso => (iso ? new Date(iso).toLocaleString('th-TH', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', year: '2-digit', hour: '2-digit', minute: '2-digit' }) + ' น.' : '—');
 
@@ -51,27 +51,32 @@
     ctrl.append(wrap);
     const active = el('td', '', u.active ? 'ใช้งาน' : 'ปิดใช้งาน');
     if (!u.active) active.className = 'oo-perm-note';
-    // หน้าเว็บไซต์: per-user switch (Super Admin row is always on and locked).
-    const execTd = el('td'); const execWrap = el('div', 'oo-perm-ctrl');
-    const esw = el('label', 'oo-switch');
-    const einput = el('input'); einput.type = 'checkbox'; einput.checked = Boolean(u.execSales); einput.disabled = u.role === 'super_admin';
-    einput.setAttribute('aria-label', `เห็นเมนูเว็บไซต์ — ${u.username}`);
-    esw.append(einput, el('span', 'oo-track'), el('span', '', einput.checked ? 'เห็น' : 'ไม่เห็น'));
-    const emsg = el('span', 'oo-perm-msg');
-    execWrap.append(esw, emsg);
-    if (u.role === 'super_admin') execWrap.append(el('span', 'oo-perm-note', 'เห็นเสมอ'));
-    execTd.append(execWrap);
-    einput.addEventListener('change', async () => {
-      const want = einput.checked;
-      einput.disabled = true; emsg.removeAttribute('data-state'); emsg.textContent = 'กำลังบันทึก…';
-      try {
-        const data = await api('/api/admin/order-permissions/' + u.id + '/exec-sales', { method: 'PUT', body: JSON.stringify({ enabled: want }) });
-        renderLog(data.log);
-        const row = renderRow(data.user); tr.replaceWith(row);
-        const m = row.querySelectorAll('.oo-perm-msg')[1]; m.textContent = 'บันทึกแล้ว ✓'; setTimeout(() => { m.textContent = ''; }, 2500);
-      } catch (error) { einput.checked = !want; einput.disabled = false; emsg.dataset.state = 'error'; emsg.textContent = error.message; }
-    });
-    tr.append(who, role, ctrl, execTd, active);
+    // Per-user on/off switches (Super Admin row is always on and locked). msgIndex = position of its .oo-perm-msg in the row.
+    const toggle = (value, label, path, msgIndex) => {
+      const td = el('td'); const wrap2 = el('div', 'oo-perm-ctrl');
+      const sw2 = el('label', 'oo-switch');
+      const inp = el('input'); inp.type = 'checkbox'; inp.checked = Boolean(value); const always = ['super_admin', 'executive'].includes(u.role); inp.disabled = always;
+      inp.setAttribute('aria-label', `${label} — ${u.username}`);
+      sw2.append(inp, el('span', 'oo-track'), el('span', '', inp.checked ? 'เห็น' : 'ไม่เห็น'));
+      const m2 = el('span', 'oo-perm-msg');
+      wrap2.append(sw2, m2);
+      if (always) wrap2.append(el('span', 'oo-perm-note', 'เห็นเสมอ'));
+      td.append(wrap2);
+      inp.addEventListener('change', async () => {
+        const want = inp.checked;
+        inp.disabled = true; m2.removeAttribute('data-state'); m2.textContent = 'กำลังบันทึก…';
+        try {
+          const data = await api('/api/admin/order-permissions/' + u.id + path, { method: 'PUT', body: JSON.stringify({ enabled: want }) });
+          renderLog(data.log);
+          const row = renderRow(data.user); tr.replaceWith(row);
+          const m = row.querySelectorAll('.oo-perm-msg')[msgIndex]; m.textContent = 'บันทึกแล้ว ✓'; setTimeout(() => { m.textContent = ''; }, 2500);
+        } catch (error) { inp.checked = !want; inp.disabled = false; m2.dataset.state = 'error'; m2.textContent = error.message; }
+      });
+      return td;
+    };
+    const execTd = toggle(u.execSales, 'เห็นเมนูเว็บไซต์', '/exec-sales', 1);
+    const webTd = toggle(u.webAnalytics, 'เห็นเมนูผู้เข้าชมเว็บไซต์', '/web-analytics', 2);
+    tr.append(who, role, ctrl, execTd, webTd, active);
 
     async function save(level) {
       const prev = u.userLevel;

@@ -39,7 +39,10 @@ export function createAccessStore(path = ':memory:', env = {}) {
     close: () => db.close(),
   };
   store.transaction(() => {
+    // ผู้เข้าชมเว็บไซต์ got its own grant: on first run copy it to everyone who already saw it via exec_sales_view.
+    const firstWebAnalytics=!store.get("SELECT 1 FROM permissions WHERE code='web_analytics_view'");
     for (const [code,name] of Object.entries(PERMISSIONS)) store.run('INSERT OR IGNORE INTO permissions(code,name) VALUES(?,?)',code,name);
+    if (firstWebAnalytics) store.run("INSERT OR IGNORE INTO user_permissions SELECT up.user_id,(SELECT id FROM permissions WHERE code='web_analytics_view') FROM user_permissions up JOIN permissions p ON p.id=up.permission_id WHERE p.code='exec_sales_view'");
     for (const [code,name,scope,permissions] of ROLES) {
       const added=store.run('INSERT OR IGNORE INTO roles(code,name,scope,built_in) VALUES(?,?,?,1)',code,name,scope);
       if (added.changes) for (const p of permissions) store.run('INSERT INTO role_permissions SELECT r.id,p.id FROM roles r,permissions p WHERE r.code=? AND p.code=?',code,p);
