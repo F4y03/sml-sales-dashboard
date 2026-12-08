@@ -501,7 +501,7 @@
         steps.children[1].append(b);
       } else if (docs.issued) {
         const b = xBtn();
-        b.addEventListener('click', async () => { if (await confirmChange('ยกเลิกสถานะ "ทำเอกสารแล้ว"?')) call(b, `/api/online-orders/${o.id}/docs/issued`, { method: 'DELETE' }); });
+        b.addEventListener('click', async () => { if (await confirmChange('ยกเลิกสถานะ "ทำเอกสารแล้ว"?')) call(b, `/api/online-orders/${o.id}/docs/issued/undo`, { method: 'POST' }); });
         steps.children[0].append(b);
       }
     }

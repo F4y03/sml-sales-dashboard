@@ -189,7 +189,7 @@ export function installOrderDocs(app, store, audit, { woo, mailer, handle, bad, 
     await woo.wc(`orders/${id}/notes`, { method: 'POST', body: { customer_note: false, note: `ทำใบเสร็จ/ใบกำกับภาษีแล้ว${docNo ? ` เลขที่ ${docNo}` : ''}\nโดย ${who(req)} (Dashboard)` } }).catch(() => {});
     res.json(docsOf(id));
   }));
-  app.delete('/api/online-orders/:id/docs/issued', sameSite, requirePermission('orders_update'), handle((req, res) => {
+  app.post('/api/online-orders/:id/docs/issued/undo', sameSite, requirePermission('orders_update'), handle((req, res) => {
     const id = orderId(req.params.id);
     if (!id) throw bad('เลขออเดอร์ไม่ถูกต้อง');
     store.run('DELETE FROM order_doc_issued WHERE order_id=?', id);
