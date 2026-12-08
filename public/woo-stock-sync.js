@@ -47,7 +47,9 @@
 
   function render() {
     const q = $('search').value.trim().toLowerCase();
-    const list = rows.filter(r => (!filter || r.state === filter) && (!q || r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)));
+    // Typing a search looks through every product, whatever group button is selected.
+    const list = rows.filter(r => q ? (r.sku.toLowerCase().includes(q) || r.name.toLowerCase().includes(q)) : (!filter || r.state === filter));
+    $('rows-empty').textContent = q ? `ไม่พบ "${$('search').value.trim()}"` : 'ไม่มีรายการในกลุ่มนี้';
     const body = $('rows-body');
     body.replaceChildren(...list.slice(0, 1500).map(r => {
       const tr = document.createElement('tr');
@@ -72,6 +74,10 @@
       rows = data.rows || [];
       const count = s => rows.filter(r => r.state === s).length;
       const differ = count('differ');
+      if (differ === 0 && filter === 'differ') { // nothing to fix → show everything instead of an empty table
+        filter = '';
+        document.querySelectorAll('#filters button').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.state === '')));
+      }
       document.querySelectorAll('#filters button').forEach(b => {
         const s = b.dataset.state, base = b.textContent.replace(/\s\(\d[\d,]*\)$/, '');
         b.textContent = `${base} (${fmt(s ? count(s) : rows.length)})`;
