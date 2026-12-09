@@ -163,6 +163,7 @@
   function handleAlerts(s) {
     alertControls();
     tabCount('verify', s.awaitingPayment); tabCount('processing', s.processing); tabCount('taxdocs', s.taxDocsWaiting);
+    docReminder = s; renderDocReminder();
     const recent = s.recent || [];
     if (!recent.length) return;
     const max = Math.max(...recent.map(o => o.id));
@@ -180,6 +181,36 @@
         { body: isNew.slice(0, 3).map(x => `#${x.number} ${x.customer} ${money(x.total)}${x.taxDoc ? ' · ขอใบกำกับภาษี' : ''}`).join('\n'), tag: 'oo-new-order' });
       n.onclick = () => { window.focus(); n.close(); };
     }
+  }
+
+  // Standing reminder (no dismiss): orders that asked for ใบเสร็จ/ใบกำกับภาษี and still have no document sent.
+  let docReminder = null;
+  function renderDocReminder() {
+    document.querySelector('.oo-doc-reminder')?.remove();
+    const list = docReminder?.taxDocsPending || [], total = docReminder?.taxDocsWaiting || 0;
+    if (!total) return;
+    const unsent = list.filter(o => o.stage === 'unsent').length;
+    const box = el('div', 'oo-new-alert oo-doc-reminder'); box.setAttribute('role', 'status');
+    const txt = el('div', 'oo-new-alert-text');
+    txt.append(el('strong', '', `🧾 ยังไม่ได้ทำใบเสร็จ / ใบกำกับภาษี ${count(total)} ออเดอร์` + (unsent ? ` (ทำแล้วแต่ยังไม่ส่ง ${unsent})` : '')));
+    const items = el('ul');
+    for (const o of list.slice(0, 5)) {
+      const li = el('li');
+      const a = el('button', 'oo-new-link', `#${o.number}`); a.type = 'button';
+      a.addEventListener('click', () => openOrder(o.id));
+      li.append(a, document.createTextNode(` ${o.customer} · ${money(o.total)} · ${thaiDateTime(o.dateCreated)} · ${o.stage === 'todo' ? 'รอทำเอกสาร' : 'ทำแล้ว ยังไม่ส่ง'}`),
+        el('div', 'oo-doc-todo', o.stage === 'todo'
+          ? 'ต้องทำ: ① ออกใบเสร็จ/ใบกำกับภาษี → ② เปิดออเดอร์ กด "✓ ทำเอกสารแล้ว" (หรืออัปโหลดไฟล์ PDF/JPG) → ③ กด "ส่งอีเมลถึงลูกค้า" หรือถ้าส่งทางอื่น (แนบไปกับสินค้า/LINE) กด "📦 บันทึกว่าส่งแล้ว"'
+          : 'ต้องทำ: เปิดออเดอร์ แล้วกด "ส่งอีเมลถึงลูกค้า" หรือถ้าส่งทางอื่น (แนบไปกับสินค้า/LINE) กด "📦 บันทึกว่าส่งแล้ว"'));
+      items.append(li);
+    }
+    if (total > 5) items.append(el('li', 'mp-muted', `และอีก ${count(total - 5)} ออเดอร์`));
+    txt.append(items);
+    const go = el('button', 'mp-btn mp-btn-sm', 'ไปทำเอกสาร'); go.type = 'button';
+    go.addEventListener('click', () => setStatus('taxdocs'));
+    box.append(txt);
+    if (state.status !== 'taxdocs') box.append(go);
+    $('summary-status').after(box);
   }
 
   function acknowledge(fresh) {
@@ -220,6 +251,7 @@
   function setStatus(status) {
     state.status = status; state.page = 1;
     statusButtons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.status === status)));
+    renderDocReminder();
     loadOrders();
   }
   statusButtons.forEach(b => b.addEventListener('click', () => setStatus(b.dataset.status)));

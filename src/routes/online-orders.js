@@ -148,10 +148,14 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
     ]);
     const docReq = recentAll.filter(o => !['cancelled', 'failed', 'checkout-draft'].includes(o.status) && taxDocRequest(o));
     const docState = docs.docStates(docReq.map(o => o.id));
-    const taxDocsWaiting = docReq.filter(o => !docState.get(o.id).sent).length;
+    const docsWaiting = docReq.filter(o => !docState.get(o.id).sent);
+    const taxDocsWaiting = docsWaiting.length;
+    // Reminder list on the page: ขอใบกำกับภาษี orders with no document yet (todo) or made but not sent (unsent).
+    const taxDocsPending = docsWaiting.slice(0, 20).map(o => { const d = docState.get(o.id); return { id: o.id, number: String(o.number || o.id),
+      customer: fullName(o.billing) || fullName(o.shipping) || 'ไม่ระบุชื่อ', total: num(o.total), dateCreated: gmt(o.date_created_gmt), stage: d.files || d.issued ? 'unsent' : 'todo' }; });
     const recent = recentAll.filter(o => o.status !== 'checkout-draft').slice(0, 20).map(o => ({ id: o.id, number: String(o.number || o.id), status: o.status,
       customer: fullName(o.billing) || fullName(o.shipping) || 'ไม่ระบุชื่อ', total: num(o.total), dateCreated: gmt(o.date_created_gmt), taxDoc: Boolean(taxDocRequest(o)) }));
-    res.json({ awaitingPayment: pending + onHold + unverified, pending, onHold, unverified, processing: processing - unverified, completedToday, overdue, taxDocsWaiting, recent, checkedAt: new Date().toISOString() });
+    res.json({ awaitingPayment: pending + onHold + unverified, pending, onHold, unverified, processing: processing - unverified, completedToday, overdue, taxDocsWaiting, taxDocsPending, recent, checkedAt: new Date().toISOString() });
   }));
 
   app.get('/api/online-orders', handle(async (req, res) => {
