@@ -97,6 +97,11 @@
                 <div class="ov-value" id="kpi-overdue">—</div>
                 <div class="ov-foot"><span>รอจัดและสั่งซื้อมานานกว่า 48 ชม.</span></div>
               </article>
+              <article class="ov-card is-clickable" data-filter="delivery" tabindex="0" role="button" aria-label="ส่งแล้ว รอยืนยันรับ — ดูรายการ">
+                <div class="ov-head"><span class="ov-name">รอยืนยันรับ (ต้องเช็ก)</span></div>
+                <div class="ov-value" id="kpi-delivery">—</div>
+                <div class="ov-foot"><span id="kpi-delivery-foot">ส่งเกินกำหนดแล้วยังไม่ยืนยันรับ + ลูกค้าแจ้งปัญหา</span></div>
+              </article>
             </section>
             <p id="summary-status" class="ov-status" role="status"></p>
 
@@ -106,6 +111,7 @@
                   <button type="button" data-status="verify" aria-pressed="true" title="รอลูกค้าชำระเงิน หรือรอร้านตรวจสลิป">ตรวจชำระ</button
                   ><button type="button" data-status="processing" aria-pressed="false" title="ชำระแล้ว รอแพ็คและจัดส่ง">รอจัดส่ง</button
                   ><button type="button" data-status="completed" aria-pressed="false" title="จัดส่งแล้ว / ออเดอร์สำเร็จ">ส่งแล้ว</button
+                  ><button type="button" data-status="delivery" aria-pressed="false" title="ส่งแล้วแต่ยังไม่ยืนยันว่าลูกค้าได้รับ — มีปัญหา / เกินกำหนด / ระหว่างส่ง">📦 รอยืนยันรับ</button
                   ><button type="button" data-status="closed" aria-pressed="false" title="ยกเลิก คืนเงิน หรือชำระไม่สำเร็จ">ยกเลิก/คืนเงิน</button
                   ><button type="button" data-status="any" aria-pressed="false">ทั้งหมด</button
                   ><button type="button" data-status="taxdocs" aria-pressed="false" title="ลูกค้าขอใบเสร็จ / ใบกำกับภาษีตอนสั่งซื้อ — อัปโหลดไฟล์แล้วส่งอีเมลถึงลูกค้า">🧾 ขอใบกำกับภาษี</button>

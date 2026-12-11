@@ -1,6 +1,6 @@
 /* จัดการออเดอร์ออนไลน์ + จัดการสิทธิ์ออเดอร์. Header, filters and KPI cards reuse overview-top.css; panels, tables,
    tabs and the detail dialog reuse marketplace.css (.mp-*, .od-*). Only theme tokens are used, so light/dark follow. */
-#overview-top .oo-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 8px; }
+#overview-top .oo-kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-bottom: 8px; }
 #overview-top .oo-sales-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 18px; }
 #overview-top .oo-kpis .ov-value, #overview-top .oo-sales-kpis .ov-value { cursor: inherit; font-size: clamp(22px, 2.2vw, 30px); }
 #overview-top .oo-kpis .ov-card:focus-visible { outline: 2px solid var(--ov-red); outline-offset: 2px; }
@@ -131,7 +131,24 @@
 .oo-perm-msg { font-size: 12px; color: var(--positive); }
 .oo-perm-msg[data-state="error"] { color: var(--negative); }
 
+/* ---------- ยืนยันได้รับสินค้า */
+.oo-dlv-tag { display: block; margin-top: 4px; font-size: 11px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.oo-dlv-tag[data-tone="green"] { color: var(--positive); }
+.oo-dlv-tag[data-tone="gold"] { color: var(--tone-gold-soft-text); }
+.oo-dlv-tag[data-tone="red"] { color: var(--negative); }
+.oo-dlv { display: grid; gap: 10px; }
+.oo-dlv-state { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface-raised); }
+.oo-dlv-state[data-tone="green"] { border-color: var(--positive); }
+.oo-dlv-state[data-tone="gold"] { border-color: var(--tone-gold-soft-border); background: var(--tone-gold-soft-bg); }
+.oo-dlv-state[data-tone="red"] { border-color: var(--tone-red-soft-border); background: var(--tone-red-soft-bg); }
+.oo-dlv-state small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.oo-dlv-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.oo-dlv-actions textarea { flex: 1 1 100%; }
+
 /* ---------- responsive */
+@media (max-width: 1200px) {
+  #overview-top .oo-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
 @media (max-width: 900px) {
   #overview-top .oo-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #overview-top .oo-sales-kpis { grid-template-columns: minmax(0, 1fr); }
@@ -254,3 +271,14 @@
 .oo-step-x { position: absolute; top: 6px; right: 8px; min-height: 26px; padding: 2px 10px; font-size: 12px; }
 
 .oo-doc-todo { margin: 2px 0 6px; font-size: 13px; color: var(--muted, #6b5b2a); }
+
+/* หลักฐานการรับสินค้า */
+.oo-dlv-files { display: grid; gap: 8px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.oo-dlv-files-h { font-size: 13px; }
+.oo-dlv-file-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.oo-dlv-file-list li { display: flex; align-items: center; gap: 10px; }
+.oo-dlv-thumb img { display: block; width: 56px; height: 56px; object-fit: cover; border: 1px solid var(--line); border-radius: 8px; }
+.oo-dlv-file-info { display: grid; flex: 1; min-width: 0; }
+.oo-dlv-file-info a { overflow-wrap: anywhere; font-weight: 600; }
+.oo-dlv-file-info small { color: var(--muted); font-size: 12px; }
+.oo-dlv-files > .mp-btn { justify-self: start; }

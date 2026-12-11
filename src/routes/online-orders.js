@@ -8,7 +8,9 @@ import { hasPermission } from '../services/permissionService.js';
 import { createWooClient, WooError } from '../services/wooCommerceApi.js';
 import { buildWooAccountingWorkbook } from '../services/wooAccounting.js';
 import { createMailer } from '../services/mailer.js';
+import { sameSite } from '../middleware/auth.js';
 import { installOrderDocs, taxDocRequest } from './online-order-docs.js';
+import { installOrderDelivery, deliveryState, carrierFromNotes, DELIVERY_META } from './online-order-delivery.js';
 
 const STATUSES = ['pending', 'processing', 'on-hold', 'completed', 'cancelled', 'refunded', 'failed'];
 const LEVELS = ['none', 'view', 'update'];
@@ -35,8 +37,10 @@ const isTransfer = o => o.payment_method === 'bacs' || /โอน|transfer/i.tes
 const isVerified = o => (o.meta_data || []).some(m => m.key === VERIFIED_KEY && m.value);
 export const needsVerify = o => ['pending', 'on-hold'].includes(o.status) || (o.status === 'processing' && isTransfer(o) && !isVerified(o));
 
-export function summarizeOrder(o) {
+export function summarizeOrder(o, { carrier = '', now } = {}) {
   return {
+    // ยืนยันได้รับสินค้า (completed orders only; null otherwise) — see online-order-delivery.js
+    delivery: deliveryState(o, { carrier, ...(now ? { now } : {}) }),
     needsVerify: needsVerify(o),
     id: o.id, number: String(o.number || o.id), status: o.status,
     dateCreated: gmt(o.date_created_gmt), total: num(o.total), currency: o.currency || 'THB',
@@ -50,9 +54,9 @@ export function summarizeOrder(o) {
 
 const ppMeta = (o, key) => plain((o.meta_data || []).find(m => m.key === key && typeof m.value === 'string')?.value || '').slice(0, 80);
 
-export function detailOrder(o) {
+export function detailOrder(o, opts) {
   return {
-    ...summarizeOrder(o),
+    ...summarizeOrder(o, opts),
     datePaid: gmt(o.date_paid_gmt), dateCompleted: gmt(o.date_completed_gmt),
     subtotal: (o.line_items || []).reduce((s, i) => s + num(i.subtotal), 0),
     shippingTotal: num(o.shipping_total), discountTotal: num(o.discount_total), totalTax: num(o.total_tax),
@@ -90,7 +94,7 @@ export function findSlips(order, notes = []) {
 }
 const mapNote = n => ({ id: n.id, author: n.author || '', date: gmt(n.date_created_gmt), note: plain(n.note), customerNote: Boolean(n.customer_note) });
 
-export function installOnlineOrders(app, store, audit, { env = process.env, fetchImpl, mailer = createMailer(env), docsDir } = {}) {
+export function installOnlineOrders(app, store, audit, { env = process.env, fetchImpl, mailer = createMailer(env), docsDir, deliveryDir } = {}) {
   const woo = createWooClient(env, fetchImpl);
   const handle = fn => async (req, res) => {
     res.set('Cache-Control', 'no-store');
@@ -106,6 +110,7 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
   const docs = installOrderDocs(app, store, audit, { woo, mailer, handle, bad, orderId, ...(docsDir ? { dir: docsDir } : {}),
     shop: { name: text(env.MAIL_SHOP_NAME, 120) || 'Pro Plus Audio', phone: text(env.WC_SENDER_PHONE, 40) || '02-328-2082',
       company: text(env.MAIL_COMPANY_NAME, 120) || 'บริษัท สหคุณอินเตอร์เทรด จำกัด', website: 'www.proplusaudio.com' } });
+  const delivery = installOrderDelivery(app, audit, { woo, handle, bad, orderId, requirePermission, detailOrder, sameSite, ...(deliveryDir ? { dir: deliveryDir } : {}) });
   // All processing orders (up to 1,000), used to split them into "not yet checked" vs "ready to ship".
   async function processingOrders(query = {}) {
     const out = [];
@@ -125,7 +130,7 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
   app.get('/api/online-orders/summary', handle(async (_req, res) => {
     const todayStart = bangkokDayStart();
     const count = query => woo.wc('orders', { query: { per_page: 1, _fields: 'id', ...query } }).then(r => r.total);
-    const [pending, onHold, { processing, unverified }, overdue, completedToday, recentAll] = await Promise.all([
+    const [pending, onHold, { processing, unverified }, overdue, completedToday, recentAll, deliveryCounts] = await Promise.all([
       count({ status: 'pending' }),
       count({ status: 'on-hold' }),
       (async () => {
@@ -145,6 +150,8 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
       })(),
       // Newest 100 orders: new-order alerts (page compares ids) and ขอใบกำกับภาษี still waiting.
       woo.wc('orders', { query: { status: 'any', per_page: 100, orderby: 'id', order: 'desc', _fields: 'id,number,status,date_created_gmt,total,billing,shipping,meta_data' } }).then(r => r.data || []),
+      // ส่งแล้ว รอยืนยันรับ: optional — a failure leaves the other cards working (null = unknown, not zero).
+      delivery.counts().catch(() => null),
     ]);
     const docReq = recentAll.filter(o => !['cancelled', 'failed', 'checkout-draft'].includes(o.status) && taxDocRequest(o));
     const docState = docs.docStates(docReq.map(o => o.id));
@@ -155,14 +162,15 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
       customer: fullName(o.billing) || fullName(o.shipping) || 'ไม่ระบุชื่อ', total: num(o.total), dateCreated: gmt(o.date_created_gmt), stage: d.files || d.issued ? 'unsent' : 'todo' }; });
     const recent = recentAll.filter(o => o.status !== 'checkout-draft').slice(0, 20).map(o => ({ id: o.id, number: String(o.number || o.id), status: o.status,
       customer: fullName(o.billing) || fullName(o.shipping) || 'ไม่ระบุชื่อ', total: num(o.total), dateCreated: gmt(o.date_created_gmt), taxDoc: Boolean(taxDocRequest(o)) }));
-    res.json({ awaitingPayment: pending + onHold + unverified, pending, onHold, unverified, processing: processing - unverified, completedToday, overdue, taxDocsWaiting, taxDocsPending, recent, checkedAt: new Date().toISOString() });
+    res.json({ awaitingPayment: pending + onHold + unverified, pending, onHold, unverified, processing: processing - unverified, completedToday, overdue, taxDocsWaiting, taxDocsPending, recent,
+      deliveryOverdue: deliveryCounts?.deliveryOverdue ?? null, deliveryIssue: deliveryCounts?.deliveryIssue ?? null, deliveryTransit: deliveryCounts?.deliveryTransit ?? null, checkedAt: new Date().toISOString() });
   }));
 
   app.get('/api/online-orders', handle(async (req, res) => {
     // 'verify' = ตรวจชำระ queue: waiting for payment or for the slip to be checked.
     // Tab groups: verify = ตรวจชำระ, closed = ยกเลิก/คืนเงิน/ชำระไม่สำเร็จ.
     const GROUPS = { verify: 'on-hold,pending', closed: 'cancelled,refunded,failed' };
-    const status = ['any', 'taxdocs'].includes(req.query.status) || GROUPS[req.query.status] ? req.query.status : STATUSES.includes(req.query.status) ? req.query.status : 'processing';
+    const status = ['any', 'taxdocs', 'delivery'].includes(req.query.status) || GROUPS[req.query.status] ? req.query.status : STATUSES.includes(req.query.status) ? req.query.status : 'processing';
     const page = Math.min(1000, Math.max(1, Number.parseInt(req.query.page, 10) || 1));
     const perPage = Math.min(100, Math.max(10, Number.parseInt(req.query.per_page, 10) || 50));
     const search = text(req.query.q, 80);
@@ -189,6 +197,13 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
       return res.json({ status, page, perPage, search, start, end, product, total, totalPages,
         orders: rows.slice((page - 1) * perPage, page * perPage).map(o => ({ ...summarizeOrder(o), taxDocType: taxDocRequest(o).typeLabel, docs: states.get(o.id) })) });
     }
+    if (status === 'delivery') {
+      // รอยืนยันรับ: shipped orders not yet received — มีปัญหา first, then เกินกำหนด, then ระหว่างส่ง (oldest first).
+      const rows = await delivery.openDeliveries(filters);
+      const total = rows.length, totalPages = Math.max(1, Math.ceil(total / perPage));
+      return res.json({ status, page, perPage, search, start, end, product, total, totalPages,
+        orders: rows.slice((page - 1) * perPage, page * perPage).map(({ o, d }) => ({ ...summarizeOrder(o), delivery: d })) });
+    }
     if (status === 'verify' || status === 'processing') {
       // Split processing orders by needsVerify, then page in memory.
       const proc = await processingOrders(filters);
@@ -206,7 +221,8 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
       return res.json({ status, page, perPage, search, start, end, product, total, totalPages, orders: rows.slice((page - 1) * perPage, page * perPage).map(summarizeOrder) });
     }
     const r = await woo.wc('orders', { query: { status: GROUPS[status] || status, page, per_page: perPage, orderby: 'date', order: 'desc', ...filters } });
-    res.json({ status, page, perPage, search, start, end, product, total: r.total, totalPages: r.totalPages, orders: (r.data || []).map(summarizeOrder) });
+    const now = Date.now(), hint = await delivery.carrierHints((r.data || []).filter(o => o.status === 'completed'), now);
+    res.json({ status, page, perPage, search, start, end, product, total: r.total, totalPages: r.totalPages, orders: (r.data || []).map(o => summarizeOrder(o, { carrier: hint(o.id), now })) });
   }));
 
   // Shop name/address for the A6 shipping label's sender block. Optional: the label still prints without it.
@@ -292,7 +308,8 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
     if (!id) throw bad('เลขออเดอร์ไม่ถูกต้อง');
     const [order, notes, seed] = await Promise.all([woo.wc(`orders/${id}`), woo.wc(`orders/${id}/notes`, { query: { type: 'any' } }), seedLogs(id)]);
     const slips = [...seed.map(s => `/api/online-orders/${id}/slip/${s.id}`), ...findSlips(order.data, notes.data || [])].slice(0, 6);
-    res.json({ order: { ...detailOrder(order.data), slips, confirmations: seed.map(seedConfirmation) }, notes: (notes.data || []).map(mapNote), canUpdate: canUpdate(req.auth), docs: docs.docsOf(id) });
+    const carrier = carrierFromNotes((notes.data || []).filter(n => n.customer_note));
+    res.json({ order: { ...detailOrder(order.data, { carrier }), slips, confirmations: seed.map(seedConfirmation) }, notes: (notes.data || []).map(mapNote), canUpdate: canUpdate(req.auth), docs: docs.docsOf(id), deliveryFiles: delivery.files(id) });
   }));
 
   // Seed Confirm slips, via the "PRPLUS Dashboard – slip" Code Snippet on the website (wc/v3/prplus-slips/<order>).
@@ -398,11 +415,16 @@ ${notify ? 'ส่งอีเมลแจ้งลูกค้าแล้ว' 
       try {
         const before = await woo.wc(`orders/${id}`, { query: { _fields: 'id,status' } });
         const from = before.data?.status;
+        const carrierMeta = [{ key: DELIVERY_META.carrier, value: text(req.body.carrier, 60) }];
         if (from === 'processing') {
-          await woo.wc(`orders/${id}`, { method: 'PUT', body: { status: 'completed' } });
+          await woo.wc(`orders/${id}`, { method: 'PUT', body: { status: 'completed', meta_data: carrierMeta } });
           audit.record(req.auth, 'orders.status', 'online_orders', { orderId: id, from, to: 'completed', via: 'tracking' }, null, req.socket.remoteAddress);
           statusChange = { from, to: 'completed' };
-        } else statusChange = { from, to: from, skipped: true };
+        } else {
+          // Already completed (e.g. a corrected number): keep the carrier for the ยืนยันรับ deadlines; status untouched.
+          if (from === 'completed') await woo.wc(`orders/${id}`, { method: 'PUT', body: { meta_data: carrierMeta } }).catch(() => {});
+          statusChange = { from, to: from, skipped: true };
+        }
       } catch (error) { statusChange = { error: error.message || 'เปลี่ยนสถานะไม่สำเร็จ' }; }
     }
     res.status(201).json({ note: mapNote(r.data || {}), statusChange });

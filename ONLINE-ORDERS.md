@@ -18,6 +18,15 @@
 - เลขพัสดุ = โน้ต `customer_note: true` (ลูกค้าได้อีเมล); โน้ตทีม / Serial = `customer_note: false`
 - ส่งเลขพัสดุตอนออเดอร์เป็น `processing` (รอจัดส่ง) → เปลี่ยนเป็น `completed` ให้อัตโนมัติ (มี confirm + audit `via: tracking`); สถานะอื่นไม่แตะ; ถ้าเปลี่ยนสถานะพลาด โน้ตยังอยู่และแจ้งให้เปลี่ยนเอง
 
+## ยืนยันได้รับสินค้า (เพิ่ม 2026-12-11)
+- ไม่ใช้ API ขนส่ง (ใช้ได้ไม่ครบทุกเจ้า) — 3 ทาง อันไหนมาก่อนใช้อันนั้น: ลูกค้ากดบนเว็บ / แอดมินกดใน Dashboard / ครบกำหนดแล้วนับว่าได้รับ (คำนวณ ไม่เขียนลงเว็บ)
+- สถานะ WooCommerce ยังเป็น `completed` เหมือนเดิม (รายงาน/การ์ด/กราฟไม่เปลี่ยน); เก็บเป็น meta บนออเดอร์: `prplus_delivered_at|via(customer/admin)|by`, `prplus_delivery_issue|_at|_by` (ค่าว่าง = ไม่มี), `prplus_shipped_carrier` (บันทึกตอนส่งเลขพัสดุ; ออเดอร์เก่าอ่านจากโน้ต "ขนส่ง: X")
+- กำหนดเวลา (`deliveryRule`): Lalamove / ขนส่งของร้านเอง เตือน 1 วัน ปิด 2 วัน; ขนส่งอื่น/ไม่ทราบ เตือน 5 วัน ปิด 7 วัน — นับจาก `date_completed_gmt`; มีปัญหา (issue) = ไม่ปิดอัตโนมัติจนกว่าจะเคลียร์
+- โค้ด: `src/routes/online-order-delivery.js` (`deliveryState`, `POST /api/online-orders/:id/delivery` action confirm/issue/resolve/undo ต้อง `orders_update`, โน้ตภายใน + log `orders.delivery_*`); แท็บ "📦 รอยืนยันรับ" (`status=delivery`, สแกน completed ที่แก้ไขใน 60 วัน) + การ์ด "รอยืนยันรับ (ต้องเช็ก)" = เกินกำหนด + มีปัญหา (นับไม่ได้ = null แสดง —)
+- หลักฐาน (รูปส่งสำเร็จ/แชต/PDF): JPG/PNG/PDF ≤ 10 MB, ≤ 10 ไฟล์/ออเดอร์ (ตรวจ magic bytes), เฉพาะออเดอร์ completed — เก็บที่ `data/order-delivery/<order>/` + `index.json` (ไม่เข้า Git, ไม่ขึ้นเว็บ); `GET|POST|DELETE /api/online-orders/:id/delivery/files[/:file]` (POST/DELETE ต้อง `orders_update`), log `orders.delivery_file_upload|delete`
+- ฝั่งลูกค้า: Code Snippet `wordpress/prplus-delivery-confirm.php` (วางเองใน Snippets บนเว็บ) — ปุ่มใต้ตารางออเดอร์ + ลิงก์ในอีเมลเลขพัสดุ/ออเดอร์สำเร็จ; ลิงก์อีเมลเปิดหน้ายืนยันก่อน (เขียนเฉพาะ POST กันตัวสแกนเมลกดเอง); ตรวจด้วย order key
+- ทดสอบ: `node --test tests/test-online-order-delivery.js`
+
 ## ขอใบกำกับภาษี (ใบเสร็จ / ใบกำกับภาษีทางอีเมล)
 - ลูกค้าขอตอน checkout บนเว็บ → meta `_pp_doc_type` (both/receipt/tax…), `_pp_doc_entity` (company/person), `_pp_doc_name`, `_pp_doc_taxid`, `_pp_doc_branch`, `_pp_doc_addr` (`new` = ใช้ `_pp_doc_address`, อื่นๆ = ที่อยู่ billing) — อ่านใน `taxDocRequest` (`src/routes/online-order-docs.js`)
 - แท็บ "🧾 ขอใบกำกับภาษี" (`status=taxdocs`): สแกน 500 ออเดอร์ล่าสุด (WooCommerce กรอง meta ไม่ได้) ตัด cancelled/failed; ยังไม่ส่งขึ้นก่อน

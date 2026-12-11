@@ -18,7 +18,7 @@
     completed: ['สำเร็จ / ส่งแล้ว', 'green'], cancelled: ['ยกเลิก', 'neutral'], refunded: ['คืนเงิน', 'red'],
     failed: ['ชำระไม่สำเร็จ', 'red'], 'checkout-draft': ['ร่าง', 'neutral'],
   };
-  const TAB_LABEL = { verify: 'ตรวจชำระ', processing: 'รอจัดส่ง', completed: 'ส่งแล้ว', closed: 'ยกเลิก/คืนเงิน', any: 'ทั้งหมด', taxdocs: 'ขอใบกำกับภาษี' };
+  const TAB_LABEL = { verify: 'ตรวจชำระ', processing: 'รอจัดส่ง', completed: 'ส่งแล้ว', delivery: 'รอยืนยันรับ', closed: 'ยกเลิก/คืนเงิน', any: 'ทั้งหมด', taxdocs: 'ขอใบกำกับภาษี' };
   // ขอใบกำกับภาษี tab: where the documents of an order stand.
   const docBadge = d => {
     const [label, tone] = d?.sent ? (d.unsent ? [`ส่งแล้ว · มีไฟล์ใหม่ ${d.unsent}`, 'gold'] : [`ส่งเอกสารแล้ว · ${d.channel || 'อีเมล'}`, 'green'])
@@ -28,6 +28,17 @@
   // Single WooCommerce statuses (e.g. from a ยอดขายเว็บไซต์ chart link) open the tab that contains them.
   const TAB_OF = { pending: 'verify', 'on-hold': 'verify', processing: 'processing', completed: 'completed', cancelled: 'closed', refunded: 'closed', failed: 'closed', 'checkout-draft': 'any' };
   const CARRIERS = ['Kerry Express', 'Flash Express', 'J&T Express', 'ไปรษณีย์ไทย (EMS)', 'ไปรษณีย์ไทย (ลงทะเบียน)', 'Best Express', 'Ninja Van', 'DHL eCommerce', 'SCG Express', 'Nim Express', 'Lalamove', 'ขนส่งของร้านเอง'];
+  // ยืนยันได้รับสินค้า (server: src/routes/online-order-delivery.js). d = order.delivery, null for non-shipped orders.
+  const dayText = n => (n == null ? '' : n < 1 ? 'วันนี้' : `${n} วัน`);
+  const deliveryInfo = d => {
+    if (!d) return null;
+    if (d.state === 'confirmed') return { tone: 'green', label: '✅ ได้รับแล้ว', sub: d.via === 'customer' ? 'ลูกค้ากดยืนยันเอง' : `ยืนยันโดย ${d.by || 'แอดมิน'}` };
+    if (d.state === 'auto') return { tone: 'green', label: '✅ ได้รับแล้ว (อัตโนมัติ)', sub: `ครบ ${d.closeDays} วันหลังส่ง ไม่มีใครแจ้งปัญหา` };
+    if (d.state === 'issue') return { tone: 'red', label: '⚠️ มีปัญหาการจัดส่ง', sub: d.issue || '' };
+    if (d.state === 'overdue') return { tone: 'gold', label: `⏰ เกินกำหนด · ส่งมา ${dayText(d.days)}`, sub: 'ควรเช็กกับขนส่งหรือโทรถามลูกค้า' };
+    return { tone: 'neutral', label: `🚚 ระหว่างส่ง · ${dayText(d.days)}`, sub: '' };
+  };
+  const deliveryTag = d => { const i = deliveryInfo(d); if (!i) return null; const t = el('small', 'oo-dlv-tag', i.label); t.dataset.tone = i.tone; if (i.sub) t.title = i.sub; return t; };
   const verifyBadge = () => { const b = el('span', 'oo-badge', 'รอตรวจสลิป'); b.dataset.tone = 'gold'; return b; };
   const badge = status => { const [label, tone] = STATUS[status] || [status, 'neutral']; const b = el('span', 'oo-badge', label); b.dataset.tone = tone; return b; };
 
@@ -106,10 +117,15 @@
       $('kpi-today').textContent = count(s.completedToday);
       $('kpi-overdue').textContent = count(s.overdue);
       $('kpi-overdue').classList.toggle('down', s.overdue > 0);
+      // รอยืนยันรับ: null = could not be counted (shown as —, never as 0).
+      const dlv = s.deliveryOverdue == null ? null : s.deliveryOverdue + s.deliveryIssue;
+      $('kpi-delivery').textContent = dlv == null ? '—' : count(dlv);
+      $('kpi-delivery').classList.toggle('down', dlv > 0);
+      $('kpi-delivery-foot').textContent = dlv == null ? 'นับไม่สำเร็จ ลองรีเฟรชอีกครั้ง' : `เกินกำหนด ${count(s.deliveryOverdue)} · มีปัญหา ${count(s.deliveryIssue)} · ระหว่างส่ง ${count(s.deliveryTransit)}`;
       handleAlerts(s);
     } catch (error) {
       if (id !== state.summaryReq) return;
-      for (const k of ['kpi-awaiting', 'kpi-processing', 'kpi-today', 'kpi-overdue']) $(k).textContent = '—';
+      for (const k of ['kpi-awaiting', 'kpi-processing', 'kpi-today', 'kpi-overdue', 'kpi-delivery']) $(k).textContent = '—';
       $('summary-status').textContent = 'โหลดสรุปไม่สำเร็จ: ' + error.message;
       $('summary-status').className = 'ov-status error';
     } finally {
@@ -163,6 +179,7 @@
   function handleAlerts(s) {
     alertControls();
     tabCount('verify', s.awaitingPayment); tabCount('processing', s.processing); tabCount('taxdocs', s.taxDocsWaiting);
+    if (s.deliveryOverdue != null) tabCount('delivery', s.deliveryOverdue + s.deliveryIssue);
     docReminder = s; renderDocReminder();
     const recent = s.recent || [];
     if (!recent.length) return;
@@ -291,7 +308,7 @@
     if (!data.orders.length) {
       $('orders-wrap').hidden = true; $('pager').hidden = true;
       stateEl.hidden = false; stateEl.removeAttribute('data-state');
-      stateEl.textContent = state.search ? 'ไม่พบออเดอร์ที่ตรงกับคำค้นหา' : state.status === 'taxdocs' ? 'ยังไม่มีลูกค้าขอใบเสร็จ / ใบกำกับภาษี (ดูจาก 500 ออเดอร์ล่าสุด)' : 'ไม่มีออเดอร์ในสถานะนี้';
+      stateEl.textContent = state.search ? 'ไม่พบออเดอร์ที่ตรงกับคำค้นหา' : state.status === 'taxdocs' ? 'ยังไม่มีลูกค้าขอใบเสร็จ / ใบกำกับภาษี (ดูจาก 500 ออเดอร์ล่าสุด)' : state.status === 'delivery' ? 'ไม่มีออเดอร์ที่รอยืนยันรับ — ออเดอร์ที่ส่งแล้วได้รับครบทุกรายการ' : 'ไม่มีออเดอร์ในสถานะนี้';
       return;
     }
     stateEl.hidden = true;
@@ -312,6 +329,7 @@
       const st = el('td');
       if (o.docs) { st.append(docBadge(o.docs), el('small', 'oo-doc-type', o.taxDocType || '')); }
       else st.append(o.needsVerify && o.status === 'processing' ? verifyBadge() : badge(o.status));
+      const dTag = deliveryTag(o.delivery); if (dTag) st.append(dTag);
       tr.append(no, date, cust, el('td', 'num', money(o.total)), el('td', 'oo-pay', o.paymentMethod || '—'), st);
       const open = () => openOrder(o.id);
       tr.addEventListener('click', open);
@@ -405,6 +423,11 @@
     if (o.shipping.phone) { const a = el('a', 'oo-tel', '📞 ' + o.shipping.phone); a.href = telHref(o.shipping.phone); ship.append(a); }
     const method = el('p', 'od-note', 'วิธีจัดส่ง: ' + (o.shippingMethods.map(m => m.title).join(', ') || '—'));
     parts.push(section('ที่อยู่จัดส่ง', ship, method));
+    // ยืนยันได้รับสินค้า: first when it needs attention or when opened from the รอยืนยันรับ tab.
+    if (o.delivery) {
+      const dSec = deliverySection(o, canUpdate);
+      if (state.status === 'delivery' || ['issue', 'overdue'].includes(o.delivery.state)) parts.splice(o.customerNote ? 1 : 0, 0, dSec); else parts.push(dSec);
+    }
 
     // Payment
     const pay = el('div', 'od-money');
@@ -817,6 +840,113 @@
     slipBox.querySelector('img').src = url;
     slipBox.querySelector('a').href = url;
     slipBox.showModal();
+  }
+
+  // ---------- ยืนยันได้รับสินค้า: confirm / report a problem / clear it / undo (orders_update; the server re-checks).
+  function deliverySection(o, canUpdate) {
+    const d = o.delivery, info = deliveryInfo(d);
+    const box = el('div', 'oo-dlv');
+    const stateBox = el('div', 'oo-dlv-state'); stateBox.dataset.tone = info.tone;
+    stateBox.append(el('strong', '', info.label));
+    if (info.sub) stateBox.append(el('small', '', info.sub));
+    box.append(stateBox);
+    const facts = el('div', 'od-money');
+    facts.append(line('ขนส่ง', d.carrier || 'ไม่ระบุ', d.carrier ? '' : 'od-dim'));
+    facts.append(line('ส่งเมื่อ', d.shippedAt ? thaiDateTime(d.shippedAt) : '—'));
+    facts.append(line('อีเมลถามลูกค้า', d.askedAt ? 'ส่งแล้ว ' + thaiDateTime(d.askedAt) : 'ยังไม่ได้ส่ง', d.askedAt ? '' : 'od-dim'));
+    if (d.state === 'confirmed') facts.append(line('ได้รับเมื่อ', thaiDateTime(d.deliveredAt)));
+    if (d.state === 'auto') facts.append(line('ถือว่าได้รับเมื่อ', thaiDateTime(d.deliveredAt)));
+    if (d.state === 'issue') facts.append(line('แจ้งปัญหาเมื่อ', `${thaiDateTime(d.issueAt)}${d.issueBy ? ' · ' + d.issueBy : ''}`));
+    if (d.state === 'transit' || d.state === 'overdue') facts.append(line('ปิดงานอัตโนมัติ', `${thaiDateTime(d.closeAt)} (ส่งแล้ว ${d.closeDays} วัน ถ้าไม่มีใครแจ้งปัญหา)`));
+    box.append(facts, deliveryFiles(o, canUpdate));
+    if (!canUpdate) return section('การรับสินค้า', box);
+
+    const form = el('form', 'oo-dlv-actions');
+    const note = el('textarea', 'mp-input'); note.rows = 2; note.maxLength = 500;
+    note.placeholder = d.state === 'issue' ? 'วิธีที่เคลียร์ปัญหา (ไม่บังคับ)' : 'หมายเหตุ เช่น เห็นรูปส่งสำเร็จในแอป Lalamove / โทรถามลูกค้าแล้ว — ถ้าจะแจ้งปัญหา ต้องกรอกช่องนี้';
+    const msg = formStatus();
+    const btn = (label, action, primary) => { const b = el('button', 'mp-btn mp-btn-sm' + (primary ? ' mp-btn-primary' : ''), label); b.type = 'button'; b.addEventListener('click', () => submit(action)); return b; };
+    const buttons = [];
+    if (d.state !== 'confirmed') buttons.push(btn('✅ ยืนยันว่าลูกค้าได้รับแล้ว', 'confirm', true));
+    if (d.state === 'issue') buttons.push(btn('เคลียร์ปัญหาแล้ว (ยังไม่ยืนยันรับ)', 'resolve'));
+    else buttons.push(btn('⚠️ แจ้งปัญหา', 'issue'));
+    if (d.state === 'confirmed') buttons.push(btn('ยกเลิกการยืนยัน', 'undo'));
+    form.append(note, ...buttons, msg);
+    async function submit(action) {
+      const text = note.value.trim();
+      if (action === 'issue' && !text) { msg.dataset.state = 'error'; msg.textContent = 'กรุณาพิมพ์ปัญหาในช่องหมายเหตุก่อน เช่น ลูกค้าแจ้งว่ายังไม่ได้รับของ'; note.focus(); return; }
+      const ask = { confirm: `ยืนยันว่าลูกค้าได้รับสินค้าออเดอร์ #${o.number} แล้ว?`, issue: `แจ้งปัญหาการจัดส่งออเดอร์ #${o.number}?\n\nออเดอร์จะค้างในการ์ด "รอยืนยันรับ" และไม่ปิดงานอัตโนมัติจนกว่าจะเคลียร์`,
+        resolve: `เคลียร์ปัญหาออเดอร์ #${o.number}?\n\nระบบจะกลับไปนับวันปิดงานอัตโนมัติตามปกติ`, undo: `ยกเลิกการยืนยันรับสินค้าออเดอร์ #${o.number}?` }[action];
+      if (!(await confirmChange(ask + '\n\nลูกค้าไม่เห็นข้อความนี้ (บันทึกเป็นโน้ตภายใน)'))) return;
+      setBusy(form, true); msg.dataset.state = ''; msg.textContent = 'กำลังบันทึก…';
+      try {
+        await api(`/api/online-orders/${o.id}/delivery`, { method: 'POST', body: { action, note: text } });
+        await refreshNotes();
+        renderDetail();
+        loadOrders({ quiet: true }); loadSummary();
+      } catch (error) { msg.dataset.state = 'error'; msg.textContent = 'บันทึกไม่สำเร็จ: ' + error.message; setBusy(form, false); }
+    }
+    box.append(form);
+    return section('การรับสินค้า', box);
+  }
+
+  // หลักฐานการรับสินค้า: JPG / PNG / PDF ≤ 10 MB, ≤ 10 files (server checks again). Kept on the Dashboard server only.
+  function deliveryFiles(o, canUpdate) {
+    const wrap = el('div', 'oo-dlv-files');
+    const files = current.deliveryFiles || [];
+    wrap.append(el('strong', 'oo-dlv-files-h', `📎 หลักฐาน (${files.length})`));
+    if (files.length) {
+      const ul = el('ul', 'oo-dlv-file-list');
+      for (const f of files) {
+        const li = el('li');
+        const url = `/api/online-orders/${o.id}/delivery/files/${encodeURIComponent(f.id)}`;
+        if (f.mime.startsWith('image/')) { const a = el('a', 'oo-dlv-thumb'); a.href = url; a.target = '_blank'; a.rel = 'noopener'; const img = el('img'); img.src = url; img.alt = f.name; img.loading = 'lazy'; a.append(img); li.append(a); }
+        const info = el('div', 'oo-dlv-file-info');
+        const a = el('a', '', f.name); a.href = url; a.target = '_blank'; a.rel = 'noopener';
+        info.append(a, el('small', '', `${fileSize(f.size)} · ${f.by || ''} · ${thaiDateTime(f.at)}`));
+        li.append(info);
+        if (canUpdate) {
+          const x = el('button', 'mp-btn mp-btn-sm', 'ลบ'); x.type = 'button';
+          x.addEventListener('click', async () => {
+            if (!(await confirmChange(`ลบไฟล์ "${f.name}"?`))) return;
+            try { const r = await api(`/api/online-orders/${o.id}/delivery/files/${encodeURIComponent(f.id)}`, { method: 'DELETE' }); current.deliveryFiles = r.files; renderDetail(); }
+            catch (error) { msg.dataset.state = 'error'; msg.textContent = 'ลบไม่สำเร็จ: ' + error.message; }
+          });
+          li.append(x);
+        }
+        ul.append(li);
+      }
+      wrap.append(ul);
+    } else wrap.append(el('small', 'mp-muted', 'ยังไม่มีไฟล์ — เช่น รูปส่งสำเร็จจากแอปขนส่ง หรือรูปแชตที่ลูกค้าแจ้งว่าได้รับแล้ว'));
+    const msg = formStatus();
+    if (canUpdate) {
+      const input = el('input'); input.type = 'file'; input.accept = DOC_TYPES.join(','); input.multiple = true; input.hidden = true;
+      const pick = el('button', 'mp-btn mp-btn-sm', '📎 แนบไฟล์ (JPG / PNG / PDF)'); pick.type = 'button';
+      pick.addEventListener('click', () => input.click());
+      input.addEventListener('change', async () => {
+        const chosen = [...input.files]; input.value = '';
+        for (const file of chosen) {
+          if (!DOC_TYPES.includes(file.type)) { msg.dataset.state = 'error'; msg.textContent = `${file.name}: รองรับเฉพาะ JPG, PNG และ PDF`; return; }
+          if (file.size > 10 * 1048576) { msg.dataset.state = 'error'; msg.textContent = `${file.name}: ไฟล์ใหญ่เกิน 10 MB`; return; }
+        }
+        pick.disabled = true;
+        try {
+          for (const [i, file] of chosen.entries()) {
+            msg.dataset.state = ''; msg.textContent = `กำลังอัปโหลด ${i + 1}/${chosen.length}…`;
+            let response;
+            try { response = await fetch(`/api/online-orders/${o.id}/delivery/files`, { method: 'POST', cache: 'no-store', body: file, headers: { 'Content-Type': file.type, 'X-File-Name': encodeURIComponent(file.name), 'X-PRPlus-Request': '1' } }); }
+            catch { throw new Error('เชื่อมต่อเซิร์ฟเวอร์ไม่สำเร็จ'); }
+            let data = null; try { data = await response.json(); } catch {}
+            if (!response.ok) throw new Error(data?.error || 'อัปโหลดไม่สำเร็จ');
+            current.deliveryFiles = data.files;
+          }
+          renderDetail();
+        } catch (error) { msg.dataset.state = 'error'; msg.textContent = 'อัปโหลดไม่สำเร็จ: ' + error.message; pick.disabled = false; }
+      });
+      wrap.append(input, pick);
+    }
+    wrap.append(msg);
+    return wrap;
   }
 
   const formStatus = () => el('p', 'oo-form-status', '');
