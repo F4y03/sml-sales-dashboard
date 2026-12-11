@@ -186,7 +186,7 @@ export function installOnlineOrders(app, store, audit, { env = process.env, fetc
       const all = [];
       for (let p = 1; p <= 5; p++) {
         const r = await woo.wc('orders', { query: { status: 'any', per_page: 100, page: p, orderby: 'date', order: 'desc', ...filters,
-          _fields: 'id,number,status,date_created_gmt,total,currency,billing,shipping,payment_method,payment_method_title,line_items,customer_note,meta_data' } });
+          _fields: 'id,number,status,date_created_gmt,date_completed_gmt,total,currency,billing,shipping,payment_method,payment_method_title,line_items,customer_note,meta_data' } });
         all.push(...(r.data || []));
         if (p >= (r.totalPages || 1)) break;
       }

@@ -36,7 +36,7 @@
     if (d.state === 'auto') return { tone: 'green', label: '✅ ได้รับแล้ว (อัตโนมัติ)', sub: `ครบ ${d.closeDays} วันหลังส่ง ไม่มีใครแจ้งปัญหา` };
     if (d.state === 'issue') return { tone: 'red', label: '⚠️ มีปัญหาการจัดส่ง', sub: d.issue || '' };
     if (d.state === 'overdue') return { tone: 'gold', label: `⏰ เกินกำหนด · ส่งมา ${dayText(d.days)}`, sub: 'ควรเช็กกับขนส่งหรือโทรถามลูกค้า' };
-    return { tone: 'neutral', label: `🚚 ระหว่างส่ง · ${dayText(d.days)}`, sub: '' };
+    return { tone: 'neutral', label: d.days == null ? '🚚 ระหว่างส่ง' : `🚚 ระหว่างส่ง · ${dayText(d.days)}`, sub: '' };
   };
   const deliveryTag = d => { const i = deliveryInfo(d); if (!i) return null; const t = el('small', 'oo-dlv-tag', i.label); t.dataset.tone = i.tone; if (i.sub) t.title = i.sub; return t; };
   const verifyBadge = () => { const b = el('span', 'oo-badge', 'รอตรวจสลิป'); b.dataset.tone = 'gold'; return b; };
